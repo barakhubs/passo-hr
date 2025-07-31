@@ -5,6 +5,11 @@ use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SuperAdminController;
+use App\Http\Controllers\HR\DashboardController as HRDashboardController;
+use App\Http\Controllers\HR\EmployeeController;
+use App\Http\Controllers\HR\LeaveRequestController;
+use App\Http\Controllers\HR\DocumentController;
+use App\Http\Controllers\HR\TimeEntryController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -44,6 +49,46 @@ Route::middleware(['auth', 'verified', 'org_admin'])->group(function () {
     Route::delete('organizations/{organization}/subscriptions', [SubscriptionController::class, 'cancel'])->name('subscriptions.cancel');
     Route::post('organizations/{organization}/subscriptions/resume', [SubscriptionController::class, 'resume'])->name('subscriptions.resume');
     Route::get('organizations/{organization}/billing-portal', [SubscriptionController::class, 'portal'])->name('subscriptions.portal');
+
+    // HR Routes
+    Route::prefix('hr')->name('hr.')->group(function () {
+        Route::get('dashboard', [HRDashboardController::class, 'index'])->name('dashboard');
+
+        // Employee Directory
+        Route::get('employees', [EmployeeController::class, 'index'])->name('employees.index');
+        Route::get('employees/{user}', [EmployeeController::class, 'show'])->name('employees.show');
+        Route::get('employees/{user}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
+        Route::patch('employees/{user}', [EmployeeController::class, 'update'])->name('employees.update');
+
+        // Leave Requests
+        Route::get('leave-requests', [LeaveRequestController::class, 'index'])->name('leave-requests.index');
+        Route::get('leave-requests/create', [LeaveRequestController::class, 'create'])->name('leave-requests.create');
+        Route::post('leave-requests', [LeaveRequestController::class, 'store'])->name('leave-requests.store');
+        Route::get('leave-requests/calendar', [LeaveRequestController::class, 'calendar'])->name('leave-requests.calendar');
+        Route::get('leave-requests/{leaveRequest}', [LeaveRequestController::class, 'show'])->name('leave-requests.show');
+        Route::post('leave-requests/{leaveRequest}/approve', [LeaveRequestController::class, 'approve'])->name('leave-requests.approve');
+        Route::post('leave-requests/{leaveRequest}/reject', [LeaveRequestController::class, 'reject'])->name('leave-requests.reject');
+
+        // Documents
+        Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
+        Route::get('documents/create', [DocumentController::class, 'create'])->name('documents.create');
+        Route::post('documents', [DocumentController::class, 'store'])->name('documents.store');
+        Route::get('documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
+        Route::get('documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download');
+        Route::get('documents/{document}/edit', [DocumentController::class, 'edit'])->name('documents.edit');
+        Route::patch('documents/{document}', [DocumentController::class, 'update'])->name('documents.update');
+        Route::delete('documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
+
+        // Time Tracking
+        Route::get('time-entries', [TimeEntryController::class, 'index'])->name('time-entries.index');
+        Route::get('time-entries/create', [TimeEntryController::class, 'create'])->name('time-entries.create');
+        Route::post('time-entries', [TimeEntryController::class, 'store'])->name('time-entries.store');
+        Route::get('time-entries/{timeEntry}', [TimeEntryController::class, 'show'])->name('time-entries.show');
+        Route::patch('time-entries/{timeEntry}', [TimeEntryController::class, 'update'])->name('time-entries.update');
+        Route::delete('time-entries/{timeEntry}', [TimeEntryController::class, 'destroy'])->name('time-entries.destroy');
+        Route::post('time-entries/start', [TimeEntryController::class, 'start'])->name('time-entries.start');
+        Route::post('time-entries/{timeEntry}/stop', [TimeEntryController::class, 'stop'])->name('time-entries.stop');
+    });
 });
 
 // Organization creation routes (with additional middleware to prevent multiple organizations)

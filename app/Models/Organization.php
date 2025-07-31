@@ -188,4 +188,87 @@ class Organization extends Model
     {
         return $this->hasMany(Subscription::class, 'organization_id')->orderBy('created_at', 'desc');
     }
+
+    // HR Relationships
+
+    /**
+     * Get all leave requests for this organization.
+     */
+    public function leaveRequests()
+    {
+        return $this->hasMany(LeaveRequest::class);
+    }
+
+    /**
+     * Get all employee documents for this organization.
+     */
+    public function employeeDocuments()
+    {
+        return $this->hasMany(EmployeeDocument::class);
+    }
+
+    /**
+     * Get all time entries for this organization.
+     */
+    public function timeEntries()
+    {
+        return $this->hasMany(TimeEntry::class);
+    }
+
+    /**
+     * Get pending leave requests.
+     */
+    public function pendingLeaveRequests()
+    {
+        return $this->leaveRequests()->pending();
+    }
+
+    /**
+     * Get employees with upcoming birthdays (next 30 days).
+     */
+    public function getUpcomingBirthdays()
+    {
+        return $this->users()
+            ->whereNotNull('date_of_birth')
+            ->get()
+            ->filter(function ($user) {
+                $birthday = $user->getUpcomingBirthday();
+                return $birthday && $birthday->isBefore(now()->addDays(30));
+            })
+            ->sortBy(function ($user) {
+                return $user->getUpcomingBirthday();
+            });
+    }
+
+    /**
+     * Get employees with upcoming work anniversaries (next 30 days).
+     */
+    public function getUpcomingAnniversaries()
+    {
+        return $this->users()
+            ->whereNotNull('hire_date')
+            ->get()
+            ->filter(function ($user) {
+                $anniversary = $user->getWorkAnniversary();
+                return $anniversary && $anniversary->isBefore(now()->addDays(30));
+            })
+            ->sortBy(function ($user) {
+                return $user->getWorkAnniversary();
+            });
+    }
+
+    /**
+     * Get HR statistics for dashboard.
+     */
+    public function getHrStats()
+    {
+        return [
+            'total_employees' => $this->members()->count(),
+            'pending_leave_requests' => $this->pendingLeaveRequests()->count(),
+            'upcoming_birthdays' => $this->getUpcomingBirthdays()->count(),
+            'upcoming_anniversaries' => $this->getUpcomingAnniversaries()->count(),
+            'active_time_entries' => $this->timeEntries()->running()->count(),
+            'documents_expiring_soon' => $this->employeeDocuments()->expiringSoon()->count(),
+        ];
+    }
 }

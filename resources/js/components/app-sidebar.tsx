@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/sidebar';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
-import { BookOpen, Building, Crown, Folder, LayoutGrid, Package, Users } from 'lucide-react';
+import { Brain, Building, Calendar, Clock, Crown, FileText, LayoutGrid, Package, UserCheck, Users } from 'lucide-react';
 import AppLogo from './app-logo';
 
 const mainNavItems: NavItem[] = [
@@ -22,6 +22,34 @@ const mainNavItems: NavItem[] = [
         title: 'Dashboard',
         href: '/dashboard',
         icon: LayoutGrid,
+    },
+];
+
+const hrNavItems: NavItem[] = [
+    {
+        title: 'HR Dashboard',
+        href: '/hr/dashboard',
+        icon: LayoutGrid,
+    },
+    {
+        title: 'Employees',
+        href: '/hr/employees',
+        icon: UserCheck,
+    },
+    {
+        title: 'Leave Requests',
+        href: '/hr/leave-requests',
+        icon: Calendar,
+    },
+    {
+        title: 'Documents',
+        href: '/hr/documents',
+        icon: FileText,
+    },
+    {
+        title: 'Time Tracking',
+        href: '/hr/time-entries',
+        icon: Clock,
     },
 ];
 
@@ -50,14 +78,9 @@ const superAdminNavItems: NavItem[] = [
 
 const footerNavItems: NavItem[] = [
     {
-        title: 'Repository',
-        href: 'https://github.com/laravel/react-starter-kit',
-        icon: Folder,
-    },
-    {
-        title: 'Documentation',
+        title: 'Chat With Passo AI',
         href: 'https://laravel.com/docs/starter-kits#react',
-        icon: BookOpen,
+        icon: Brain,
     },
 ];
 
@@ -65,6 +88,7 @@ export function AppSidebar() {
     const { auth } = usePage<SharedData>().props;
     const page = usePage();
     const isSuperAdmin = auth.user?.is_super_admin;
+    // const isHrAdmin = auth.user?.is_hr_admin;
     return (
         <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader>
@@ -81,6 +105,24 @@ export function AppSidebar() {
 
             <SidebarContent>
                 <NavMain items={mainNavItems} />
+                {/* {isHrAdmin && (
+                                <SidebarGroup className="px-2 py-0">
+                                    <SidebarGroupLabel>HR Management</SidebarGroupLabel>
+                                    <SidebarMenu>
+                                        {hrNavItems.map((item) => (
+                                            <SidebarMenuItem key={item.title}>
+                                                <SidebarMenuButton asChild isActive={page.url.startsWith(item.href)} tooltip={{ children: item.title }}>
+                                                    <Link href={item.href} prefetch>
+                                                        {item.icon && <item.icon />}
+                                                        <span>{item.title}</span>
+                                                    </Link>
+                                                </SidebarMenuButton>
+                                            </SidebarMenuItem>
+                                        ))}
+                                    </SidebarMenu>
+                                </SidebarGroup>
+                )} */}
+
                 {isSuperAdmin && (
                     <SidebarGroup className="px-2 py-0">
                         <SidebarGroupLabel>Super Admin</SidebarGroupLabel>

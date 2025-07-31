@@ -30,6 +30,19 @@ class User extends Authenticatable implements MustVerifyEmail
         'timezone',
         'preferences',
         'is_super_admin',
+        // HR fields
+        'employee_id',
+        'phone',
+        'address',
+        'date_of_birth',
+        'hire_date',
+        'job_title',
+        'department',
+        'salary',
+        'emergency_contact_name',
+        'emergency_contact_phone',
+        'emergency_contact_relationship',
+        'hr_metadata',
     ];
 
     /**
@@ -55,6 +68,11 @@ class User extends Authenticatable implements MustVerifyEmail
             'preferences' => 'array',
             'last_login_at' => 'datetime',
             'is_super_admin' => 'boolean',
+            // HR field casts - use datetime instead of date for Carbon features
+            'date_of_birth' => 'datetime',
+            'hire_date' => 'datetime',
+            'salary' => 'decimal:2',
+            'hr_metadata' => 'array',
         ];
     }
 
@@ -217,5 +235,99 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         $this->removeFromAllOrganizations();
         $this->makeSuperAdmin();
+    }
+
+    // HR Relationships
+
+    /**
+     * Get the user's leave requests.
+     */
+    public function leaveRequests()
+    {
+        return $this->hasMany(LeaveRequest::class);
+    }
+
+    /**
+     * Get the user's documents.
+     */
+    public function documents()
+    {
+        return $this->hasMany(EmployeeDocument::class);
+    }
+
+    /**
+     * Get the user's time entries.
+     */
+    public function timeEntries()
+    {
+        return $this->hasMany(TimeEntry::class);
+    }
+
+    /**
+     * Get leave requests reviewed by this user.
+     */
+    public function reviewedLeaveRequests()
+    {
+        return $this->hasMany(LeaveRequest::class, 'reviewed_by');
+    }
+
+    /**
+     * Get documents uploaded by this user.
+     */
+    public function uploadedDocuments()
+    {
+        return $this->hasMany(EmployeeDocument::class, 'uploaded_by');
+    }
+
+    // HR Helper Methods
+
+    /**
+     * Get upcoming birthday (this year or next year).
+     */
+    public function getUpcomingBirthday()
+    {
+        if (!$this->date_of_birth) {
+            return null;
+        }
+
+        $today = now();
+        $birthday = $today->copy()->setMonth($this->date_of_birth->month)->setDay($this->date_of_birth->day);
+
+        if ($birthday->isPast()) {
+            $birthday->addYear();
+        }
+
+        return $birthday;
+    }
+
+    /**
+     * Get work anniversary date for this year.
+     */
+    public function getWorkAnniversary()
+    {
+        if (!$this->hire_date) {
+            return null;
+        }
+
+        $today = now();
+        $anniversary = $today->copy()->setMonth($this->hire_date->month)->setDay($this->hire_date->day);
+
+        if ($anniversary->isPast()) {
+            $anniversary->addYear();
+        }
+
+        return $anniversary;
+    }
+
+    /**
+     * Calculate years of service.
+     */
+    public function getYearsOfService()
+    {
+        if (!$this->hire_date) {
+            return 0;
+        }
+
+        return $this->hire_date->diffInYears(now());
     }
 }
