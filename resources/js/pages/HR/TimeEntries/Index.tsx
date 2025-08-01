@@ -16,17 +16,29 @@ interface User {
     department?: string;
 }
 
+interface Project {
+    id: number;
+    name: string;
+    color?: string;
+}
+
 interface TimeEntry {
     id: number;
     description?: string;
     start_time: string;
     end_time?: string;
-    hours: number;
+    duration_minutes?: number;
+    duration_hours?: number;
+    hours?: number; // Legacy support
     date: string;
-    project?: string;
+    project?: Project;
+    status: string;
     is_billable: boolean;
     created_at: string;
     user: User;
+    can_edit: boolean;
+    can_delete: boolean;
+    can_change_status: boolean;
 }
 
 interface Organization {
@@ -38,11 +50,14 @@ interface Organization {
 interface Props {
     organization: Organization;
     timeEntries: TimeEntry[];
+    projects: Project[];
     canManageTime: boolean;
+    isAdmin: boolean;
+    statuses: Record<string, string>;
     activeTimeEntry?: TimeEntry;
 }
 
-export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props) {
+export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntry, isAdmin, statuses }: Props) {
     const [searchTerm, setSearchTerm] = useState('');
     const [projectFilter, setProjectFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('all');
@@ -51,19 +66,11 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
         const matchesSearch =
             entry.user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
             entry.description?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            entry.project?.toLowerCase().includes(searchTerm.toLowerCase());
+            entry.project?.name.toLowerCase().includes(searchTerm.toLowerCase());
 
-        const matchesProject = projectFilter === 'all' || entry.project === projectFilter;
+        const matchesProject = projectFilter === 'all' || entry.project?.id.toString() === projectFilter;
 
-        const isActive = !entry.end_time;
-        let matchesStatus = true;
-        if (statusFilter === 'active') {
-            matchesStatus = isActive;
-        } else if (statusFilter === 'completed') {
-            matchesStatus = !isActive;
-        } else if (statusFilter === 'billable') {
-            matchesStatus = entry.is_billable;
-        }
+        const matchesStatus = statusFilter === 'all' || entry.status === statusFilter;
 
         return matchesSearch && matchesProject && matchesStatus;
     });
@@ -76,7 +83,46 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
         router.post(`/hr/time-entries/${entryId}/stop`);
     };
 
+    const handleUpdateStatus = (entryId: number, status: string) => {
+        router.patch(`/hr/time-entries/${entryId}/status`, { status }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                // Optional: Show success message
+            },
+        });
+    };
+
+    const handleDeleteEntry = (entryId: number) => {
+        if (confirm('Are you sure you want to delete this time entry?')) {
+            router.delete(`/hr/time-entries/${entryId}`, {
+                preserveScroll: true,
+            });
+        }
+    };
+
+    const getStatusBadgeVariant = (status: string) => {
+        switch (status) {
+            case 'running':
+                return 'default';
+            case 'stopped':
+                return 'secondary';
+            case 'pending':
+                return 'outline';
+            case 'approved':
+                return 'default';
+            case 'rejected':
+                return 'destructive';
+            default:
+                return 'secondary';
+        }
+    };
+
     const formatTime = (hours: number) => {
+        // Handle NaN and undefined values
+        if (isNaN(hours) || hours === null || hours === undefined) {
+            return '0h 0m';
+        }
+
         const wholeHours = Math.floor(hours);
         const minutes = Math.round((hours - wholeHours) * 60);
         return `${wholeHours}h ${minutes}m`;
@@ -100,14 +146,33 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
     };
 
     const calculateTotalHours = (entries: TimeEntry[]) => {
-        return entries.reduce((total, entry) => total + entry.hours, 0);
+        return entries.reduce((total, entry) => {
+            return total + calculateEntryHours(entry);
+        }, 0);
     };
 
-    const projects = [...new Set(timeEntries.map((entry) => entry.project).filter(Boolean))];
+    const calculateEntryHours = (entry: TimeEntry): number => {
+        // Try different sources for hours calculation
+        if (entry.duration_hours && !isNaN(entry.duration_hours)) {
+            return entry.duration_hours;
+        } else if (entry.hours && !isNaN(entry.hours)) {
+            return entry.hours;
+        } else if (entry.duration_minutes && !isNaN(entry.duration_minutes)) {
+            return entry.duration_minutes / 60;
+        } else if (entry.start_time && entry.end_time) {
+            const start = new Date(entry.start_time);
+            const end = new Date(entry.end_time);
+            const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+            return isNaN(hours) ? 0 : hours;
+        }
+        return 0;
+    };
+
     const activeEntries = timeEntries.filter((entry) => !entry.end_time);
     const billableEntries = timeEntries.filter((entry) => entry.is_billable);
     const totalHours = calculateTotalHours(timeEntries);
     const totalBillableHours = calculateTotalHours(billableEntries);
+    console.log('filteredEntries', filteredEntries);
 
     return (
         <AppLayout>
@@ -151,7 +216,7 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
                                         <span className="font-medium text-green-800">Timer Running</span>
                                     </div>
                                     <div className="text-sm text-green-700">Started: {formatDateTime(activeTimeEntry.start_time)}</div>
-                                    {activeTimeEntry.project && <Badge variant="secondary">{activeTimeEntry.project}</Badge>}
+                                    {activeTimeEntry.project && <Badge variant="secondary">{activeTimeEntry.project.name}</Badge>}
                                 </div>
                                 <Button
                                     variant="outline"
@@ -227,8 +292,8 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
                                     <SelectContent>
                                         <SelectItem value="all">All Projects</SelectItem>
                                         {projects.map((project) => (
-                                            <SelectItem key={project} value={project!}>
-                                                {project}
+                                            <SelectItem key={project.id} value={project.id.toString()}>
+                                                {project.name}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -239,9 +304,11 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">All Status</SelectItem>
-                                        <SelectItem value="active">Active</SelectItem>
-                                        <SelectItem value="completed">Completed</SelectItem>
-                                        <SelectItem value="billable">Billable</SelectItem>
+                                        {Object.entries(statuses).map(([key, label]) => (
+                                            <SelectItem key={key} value={key}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -283,7 +350,9 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
                                         </TableCell>
                                         <TableCell>
                                             {entry.project ? (
-                                                <Badge variant="outline">{entry.project}</Badge>
+                                                <Badge variant="outline" style={{ backgroundColor: entry.project.color }}>
+                                                    {entry.project.name}
+                                                </Badge>
                                             ) : (
                                                 <span className="text-muted-foreground">No project</span>
                                             )}
@@ -303,7 +372,7 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex items-center space-x-2">
-                                                <span className="font-medium">{formatTime(entry.hours)}</span>
+                                                <span className="font-medium">{formatTime(calculateEntryHours(entry))}</span>
                                                 {entry.is_billable && (
                                                     <Badge variant="secondary" className="text-xs">
                                                         Billable
@@ -313,13 +382,27 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex items-center space-x-1">
-                                                {!entry.end_time && (
-                                                    <Badge className="bg-green-100 text-green-800">
-                                                        <Timer className="mr-1 h-3 w-3" />
-                                                        Active
-                                                    </Badge>
+                                                <Badge variant={getStatusBadgeVariant(entry.status)}>
+                                                    {entry.status === 'running' && <Timer className="mr-1 h-3 w-3" />}
+                                                    {statuses[entry.status] || entry.status}
+                                                </Badge>
+                                                {entry.can_change_status && (
+                                                    <Select
+                                                        value={entry.status}
+                                                        onValueChange={(value) => handleUpdateStatus(entry.id, value)}
+                                                    >
+                                                        <SelectTrigger className="h-6 w-6 p-0 border-none">
+                                                            <span className="sr-only">Change status</span>
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {Object.entries(statuses).map(([key, label]) => (
+                                                                <SelectItem key={key} value={key}>
+                                                                    {label}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
                                                 )}
-                                                {entry.end_time && <Badge variant="outline">Completed</Badge>}
                                             </div>
                                         </TableCell>
                                         <TableCell>
@@ -329,7 +412,7 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
                                                         <Eye className="h-4 w-4" />
                                                     </Link>
                                                 </Button>
-                                                {!entry.end_time && (
+                                                {entry.status === 'running' && (
                                                     <Button
                                                         variant="outline"
                                                         size="sm"
@@ -337,6 +420,16 @@ export default function TimeEntriesIndex({ timeEntries, activeTimeEntry }: Props
                                                         className="text-red-600 hover:text-red-700"
                                                     >
                                                         <Square className="h-4 w-4" />
+                                                    </Button>
+                                                )}
+                                                {entry.can_delete && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => handleDeleteEntry(entry.id)}
+                                                        className="text-red-600 hover:text-red-700"
+                                                    >
+                                                        Delete
                                                     </Button>
                                                 )}
                                             </div>

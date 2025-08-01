@@ -216,6 +216,14 @@ class Organization extends Model
     }
 
     /**
+     * Get all projects for this organization.
+     */
+    public function projects()
+    {
+        return $this->hasMany(Project::class);
+    }
+
+    /**
      * Get pending leave requests.
      */
     public function pendingLeaveRequests()

@@ -8,13 +8,30 @@ import AppLayout from '@/layouts/app-layout';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Clock, Save } from 'lucide-react';
 
-export default function TimeEntryCreate() {
+interface Project {
+    id: number;
+    name: string;
+    color: string;
+}
+
+interface Organization {
+    id: number;
+    name: string;
+    slug: string;
+}
+
+interface Props {
+    projects: Project[];
+    organization: Organization;
+}
+
+export default function TimeEntryCreate({ projects }: Props) {
     const { data, setData, post, processing } = useForm({
         description: '',
         start_time: '',
         end_time: '',
         date: new Date().toISOString().split('T')[0],
-        project: '',
+        project_id: '',
         is_billable: false as boolean,
     });
 
@@ -36,16 +53,6 @@ export default function TimeEntryCreate() {
 
         return Math.round(diffHours * 100) / 100; // Round to 2 decimal places
     };
-
-    const projects = [
-        'Website Development',
-        'Mobile App',
-        'Marketing Campaign',
-        'Internal Tools',
-        'Client Consultation',
-        'Training',
-        'Administration',
-    ];
 
     return (
         <AppLayout>
@@ -88,8 +95,8 @@ export default function TimeEntryCreate() {
                                 <div className="space-y-2">
                                     <Label htmlFor="project">Project (Optional)</Label>
                                     <Select
-                                        value={data.project || 'none'}
-                                        onValueChange={(value) => setData('project', value === 'none' ? '' : value)}
+                                        value={data.project_id || 'none'}
+                                        onValueChange={(value) => setData('project_id', value === 'none' ? '' : value)}
                                     >
                                         <SelectTrigger>
                                             <SelectValue placeholder="Select a project" />
@@ -97,8 +104,11 @@ export default function TimeEntryCreate() {
                                         <SelectContent>
                                             <SelectItem value="none">No project</SelectItem>
                                             {projects.map((project) => (
-                                                <SelectItem key={project} value={project}>
-                                                    {project}
+                                                <SelectItem key={project.id} value={project.id.toString()}>
+                                                    <div className="flex items-center space-x-2">
+                                                        <div className="h-3 w-3 rounded-full border" style={{ backgroundColor: project.color }} />
+                                                        <span>{project.name}</span>
+                                                    </div>
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>

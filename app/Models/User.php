@@ -104,6 +104,24 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Get the projects assigned to this user.
+     */
+    public function projects()
+    {
+        return $this->belongsToMany(Project::class, 'project_users')
+            ->withPivot('role', 'assigned_at', 'assigned_by')
+            ->withTimestamps();
+    }
+
+    /**
+     * Get projects where user is a manager.
+     */
+    public function managedProjects()
+    {
+        return $this->projects()->wherePivot('role', 'manager');
+    }
+
+    /**
      * Check if user is admin of an organization.
      */
     public function isAdminOf(Organization $organization): bool
@@ -167,6 +185,40 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isOwnerOf(Organization $organization): bool
     {
         return $organization->owner_id === $this->id;
+    }
+
+    /**
+     * Get projects where user is the assigned project manager.
+     */
+    public function assignedProjects()
+    {
+        return $this->hasMany(Project::class, 'project_manager_id');
+    }
+
+    /**
+     * Check if user is a project manager of any project in the organization.
+     */
+    public function isProjectManagerOf(Organization $organization): bool
+    {
+        return $this->assignedProjects()
+            ->where('organization_id', $organization->id)
+            ->exists();
+    }
+
+    /**
+     * Check if user is a project manager of a specific project.
+     */
+    public function isProjectManagerOfProject(Project $project): bool
+    {
+        return $project->project_manager_id === $this->id;
+    }
+
+    /**
+     * Check if user can manage a specific project (HR or project manager).
+     */
+    public function canManageProject(Project $project): bool
+    {
+        return $this->isAdminOf($project->organization) || $this->isProjectManagerOfProject($project);
     }
 
     /**
@@ -329,5 +381,13 @@ class User extends Authenticatable implements MustVerifyEmail
         }
 
         return $this->hire_date->diffInYears(now());
+    }
+
+    /**
+     * Get the user's role.
+     */
+    public function getRole()
+    {
+        return $this->role;
     }
 }

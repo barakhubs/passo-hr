@@ -20,12 +20,16 @@ class TimeEntryController extends Controller
         }
 
         $query = $organization->timeEntries()
-            ->with('user')
+            ->with(['user', 'project'])
             ->orderBy('date', 'desc')
             ->orderBy('created_at', 'desc');
 
-        // Filter by user if not admin (show only own entries)
-        if (!$user->isAdminOf($organization)) {
+        // Filter by user role
+        if ($user->isAdminOf($organization)) {
+            // HR/Admin can see all entries
+            // No additional filtering needed
+        } else {
+            // Regular employees can only see their own entries
             $query->where('user_id', $user->id);
         }
 
@@ -38,17 +42,30 @@ class TimeEntryController extends Controller
         }
 
         // Project filter
-        if ($request->has('project') && $request->project) {
-            $query->where('project', $request->project);
+        if ($request->has('project_id') && $request->project_id) {
+            $query->where('project_id', $request->project_id);
+        }
+
+        // Status filter
+        if ($request->has('status') && $request->status) {
+            $query->where('status', $request->status);
         }
 
         $timeEntries = $query->get();
 
-        // Get unique projects for filter
-        $projects = $organization->timeEntries()
-            ->whereNotNull('project')
-            ->distinct()
-            ->pluck('project');
+        // Append calculated attributes and permissions
+        $timeEntries->each(function ($entry) use ($user) {
+            $entry->append(['duration_hours', 'formatted_duration']);
+            $entry->can_edit = $entry->canEdit($user);
+            $entry->can_delete = $entry->canDelete($user);
+            $entry->can_change_status = $entry->canChangeStatus($user);
+        });
+
+        // Get active projects for filter dropdown
+        $projects = $organization->projects()
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'color']);
 
         // Get running entry for current user
         $runningEntry = $organization->timeEntries()
@@ -56,13 +73,20 @@ class TimeEntryController extends Controller
             ->running()
             ->first();
 
+        // Append calculated attributes to running entry if it exists
+        if ($runningEntry) {
+            $runningEntry->append(['duration_hours', 'formatted_duration']);
+        }
+
         return Inertia::render('HR/TimeEntries/Index', [
             'timeEntries' => $timeEntries,
             'organization' => $organization,
             'projects' => $projects,
             'activeTimeEntry' => $runningEntry,
             'canManageTime' => $user->isAdminOf($organization),
-            'filters' => $request->only(['start_date', 'end_date', 'project']),
+            'isAdmin' => $user->isAdminOf($organization),
+            'statuses' => \App\Models\TimeEntry::getStatuses(),
+            'filters' => $request->only(['start_date', 'end_date', 'project_id', 'status']),
         ]);
     }
 
@@ -76,11 +100,11 @@ class TimeEntryController extends Controller
                 ->with('error', 'Please select an organization first.');
         }
 
-        // Get unique projects for dropdown
-        $projects = $organization->timeEntries()
-            ->whereNotNull('project')
-            ->distinct()
-            ->pluck('project');
+        // Get active projects for dropdown
+        $projects = $organization->projects()
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'color']);
 
         return Inertia::render('HR/TimeEntries/Create', [
             'organization' => $organization,
@@ -99,41 +123,35 @@ class TimeEntryController extends Controller
         }
 
         $validated = $request->validate([
-            'task_title' => 'required|string|max:255',
             'description' => 'nullable|string|max:1000',
-            'project' => 'nullable|string|max:100',
+            'project_id' => 'nullable|exists:projects,id',
             'date' => 'required|date',
             'start_time' => 'required',
-            'end_time' => 'nullable',
+            'end_time' => 'required',
             'is_billable' => 'boolean',
-            'hourly_rate' => 'nullable|numeric|min:0',
         ]);
 
-        // Calculate duration if both start and end times are provided
-        $durationMinutes = null;
-        if ($validated['end_time']) {
-            $start = \Carbon\Carbon::parse($validated['date'] . ' ' . $validated['start_time']);
-            $end = \Carbon\Carbon::parse($validated['date'] . ' ' . $validated['end_time']);
-            $durationMinutes = $start->diffInMinutes($end);
+        // Calculate duration
+        $start = \Carbon\Carbon::parse($validated['date'] . ' ' . $validated['start_time']);
+        $end = \Carbon\Carbon::parse($validated['date'] . ' ' . $validated['end_time']);
+        $durationMinutes = $start->diffInMinutes($end);
 
-            if ($durationMinutes < 0) {
-                return back()->withErrors(['end_time' => 'End time must be after start time.']);
-            }
+        if ($durationMinutes <= 0) {
+            return back()->withErrors(['end_time' => 'End time must be after start time.']);
         }
 
         $timeEntry = TimeEntry::create([
             'user_id' => $user->id,
             'organization_id' => $organization->id,
-            'task_title' => $validated['task_title'],
+            'project_id' => $validated['project_id'] ?: null,
+            'task_title' => $validated['description'] ?: 'Time Entry', // Use description as task title or default
             'description' => $validated['description'],
-            'project' => $validated['project'],
             'date' => $validated['date'],
-            'start_time' => \Carbon\Carbon::parse($validated['date'] . ' ' . $validated['start_time']),
-            'end_time' => $validated['end_time'] ? \Carbon\Carbon::parse($validated['date'] . ' ' . $validated['end_time']) : null,
+            'start_time' => $start,
+            'end_time' => $end,
             'duration_minutes' => $durationMinutes,
             'is_billable' => $validated['is_billable'] ?? false,
-            'hourly_rate' => $validated['hourly_rate'],
-            'status' => $validated['end_time'] ? 'stopped' : 'running',
+            'status' => \App\Models\TimeEntry::STATUS_STOPPED,
         ]);
 
         return redirect()->route('hr.time-entries.index')
@@ -159,7 +177,10 @@ class TimeEntryController extends Controller
         return Inertia::render('HR/TimeEntries/Show', [
             'timeEntry' => $timeEntry,
             'organization' => $organization,
-            'canEdit' => $timeEntry->user_id === $user->id || $user->isAdminOf($organization),
+            'canEdit' => $timeEntry->canEdit($user),
+            'canDelete' => $timeEntry->canDelete($user),
+            'canChangeStatus' => $timeEntry->canChangeStatus($user),
+            'statuses' => \App\Models\TimeEntry::getStatuses(),
         ]);
     }
 
@@ -239,21 +260,30 @@ class TimeEntryController extends Controller
             abort(404);
         }
 
-        // Check permissions
-        if ($timeEntry->user_id !== $user->id && !$user->isAdminOf($organization)) {
-            abort(403);
+        // Check permissions - use the model's permission method
+        if (!$timeEntry->canEdit($user)) {
+            abort(403, 'Unauthorized to edit this time entry');
         }
 
         $validated = $request->validate([
             'task_title' => 'sometimes|string|max:255',
             'description' => 'nullable|string|max:1000',
             'project' => 'nullable|string|max:100',
+            'project_id' => 'nullable|exists:projects,id',
             'date' => 'sometimes|date',
             'start_time' => 'sometimes',
             'end_time' => 'nullable',
             'is_billable' => 'boolean',
             'hourly_rate' => 'nullable|numeric|min:0',
+            'status' => 'sometimes|string|in:' . implode(',', array_keys(\App\Models\TimeEntry::getStatuses())),
         ]);
+
+        // Check if user is trying to set status to approved (only HR can do this)
+        if (isset($validated['status']) && 
+            $validated['status'] === \App\Models\TimeEntry::STATUS_APPROVED && 
+            !$user->isAdminOf($organization)) {
+            return back()->withErrors(['status' => 'Only HR can approve time entries.']);
+        }
 
         // Recalculate duration if times are updated
         if (isset($validated['start_time']) || isset($validated['end_time'])) {
@@ -282,6 +312,39 @@ class TimeEntryController extends Controller
         return back()->with('success', 'Time entry updated successfully.');
     }
 
+    public function updateStatus(Request $request, TimeEntry $timeEntry)
+    {
+        $user = $request->user();
+        $organization = $user->currentOrganization();
+
+        if (!$organization || $timeEntry->organization_id !== $organization->id) {
+            return response()->json(['error' => 'Time entry not found'], 404);
+        }
+
+        if (!$timeEntry->canChangeStatus($user)) {
+            return response()->json(['error' => 'Unauthorized to change status'], 403);
+        }
+
+        $validated = $request->validate([
+            'status' => 'required|string|in:' . implode(',', array_keys(\App\Models\TimeEntry::getStatuses())),
+        ]);
+
+        // Regular employees cannot set status to approved
+        if (!$user->isAdminOf($organization) && $validated['status'] === \App\Models\TimeEntry::STATUS_APPROVED) {
+            return response()->json(['error' => 'Only HR can approve time entries'], 403);
+        }
+
+        $timeEntry->update([
+            'status' => $validated['status'],
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'timeEntry' => $timeEntry->fresh(),
+            'message' => 'Status updated successfully.',
+        ]);
+    }
+
     public function destroy(Request $request, TimeEntry $timeEntry)
     {
         $user = $request->user();
@@ -291,9 +354,9 @@ class TimeEntryController extends Controller
             abort(404);
         }
 
-        // Check permissions
-        if ($timeEntry->user_id !== $user->id && !$user->isAdminOf($organization)) {
-            abort(403);
+        // Check permissions - use the model's permission method
+        if (!$timeEntry->canDelete($user)) {
+            abort(403, 'Unauthorized to delete this time entry');
         }
 
         $timeEntry->delete();

@@ -14,7 +14,21 @@ import {
 } from '@/components/ui/sidebar';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
-import { Brain, Building, Calendar, Clock, Crown, FileText, LayoutGrid, Package, UserCheck, Users } from 'lucide-react';
+import {
+    Brain,
+    Building,
+    Calendar,
+    Clock,
+    Crown,
+    FileText,
+    FolderOpen,
+    LayoutGrid,
+    Package,
+    Settings,
+    UserCheck,
+    UserPlus,
+    Users,
+} from 'lucide-react';
 import AppLogo from './app-logo';
 
 const mainNavItems: NavItem[] = [
@@ -25,7 +39,8 @@ const mainNavItems: NavItem[] = [
     },
 ];
 
-const hrNavItems: NavItem[] = [
+// HR navigation items for admins (full access)
+const hrAdminNavItems: NavItem[] = [
     {
         title: 'HR Dashboard',
         href: '/hr/dashboard',
@@ -47,9 +62,57 @@ const hrNavItems: NavItem[] = [
         icon: FileText,
     },
     {
+        title: 'Projects',
+        href: '/hr/projects',
+        icon: FolderOpen,
+    },
+    {
         title: 'Time Tracking',
         href: '/hr/time-entries',
         icon: Clock,
+    },
+];
+
+// HR navigation items for regular employees (limited access)
+const hrEmployeeNavItems: NavItem[] = [
+    {
+        title: 'My Profile',
+        href: '/hr/employees/profile',
+        icon: UserCheck,
+    },
+    {
+        title: 'My Leave Requests',
+        href: '/hr/leave-requests',
+        icon: Calendar,
+    },
+    {
+        title: 'My Documents',
+        href: '/hr/documents',
+        icon: FileText,
+    },
+    {
+        title: 'My Time Tracking',
+        href: '/hr/time-entries',
+        icon: Clock,
+    },
+];
+
+// Organization admin navigation items
+const orgAdminNavItems: NavItem[] = [
+    {
+        title: 'Organization Settings',
+        href: '/organizations/settings',
+        icon: Settings,
+    },
+    {
+        title: 'Invite Members',
+        href: '/organizations/invitations/create',
+        icon: UserPlus,
+    },
+    {
+        title: 'Manage Members',
+        href: '/organizations/members',
+        icon: Users,
     },
 ];
 
@@ -88,7 +151,18 @@ export function AppSidebar() {
     const { auth } = usePage<SharedData>().props;
     const page = usePage();
     const isSuperAdmin = auth.user?.is_super_admin;
-    // const isHrAdmin = auth.user?.is_hr_admin;
+
+    // Get user's role in current organization
+    const userRole = auth.user?.role || 'member';
+    const isOrgAdmin = userRole === 'admin';
+
+    // Determine which HR navigation items to show
+    const hrNavItems = isOrgAdmin ? hrAdminNavItems : hrEmployeeNavItems;
+
+    console.log('User role:', userRole);
+    console.log('Is org admin:', isOrgAdmin);
+    console.log('Is super admin:', isSuperAdmin);
+
     return (
         <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader>
@@ -105,24 +179,44 @@ export function AppSidebar() {
 
             <SidebarContent>
                 <NavMain items={mainNavItems} />
-                {/* {isHrAdmin && (
-                                <SidebarGroup className="px-2 py-0">
-                                    <SidebarGroupLabel>HR Management</SidebarGroupLabel>
-                                    <SidebarMenu>
-                                        {hrNavItems.map((item) => (
-                                            <SidebarMenuItem key={item.title}>
-                                                <SidebarMenuButton asChild isActive={page.url.startsWith(item.href)} tooltip={{ children: item.title }}>
-                                                    <Link href={item.href} prefetch>
-                                                        {item.icon && <item.icon />}
-                                                        <span>{item.title}</span>
-                                                    </Link>
-                                                </SidebarMenuButton>
-                                            </SidebarMenuItem>
-                                        ))}
-                                    </SidebarMenu>
-                                </SidebarGroup>
-                )} */}
 
+                {/* HR Management Section - Different content based on role */}
+                <SidebarGroup className="px-2 py-0">
+                    <SidebarGroupLabel>{isOrgAdmin ? 'HR Management' : 'My HR'}</SidebarGroupLabel>
+                    <SidebarMenu>
+                        {hrNavItems.map((item) => (
+                            <SidebarMenuItem key={item.title}>
+                                <SidebarMenuButton asChild isActive={page.url.startsWith(item.href)} tooltip={{ children: item.title }}>
+                                    <Link href={item.href} prefetch>
+                                        {item.icon && <item.icon />}
+                                        <span>{item.title}</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                        ))}
+                    </SidebarMenu>
+                </SidebarGroup>
+
+                {/* Organization Admin Section - Only for organization admins */}
+                {isOrgAdmin && (
+                    <SidebarGroup className="px-2 py-0">
+                        <SidebarGroupLabel>Organization</SidebarGroupLabel>
+                        <SidebarMenu>
+                            {orgAdminNavItems.map((item) => (
+                                <SidebarMenuItem key={item.title}>
+                                    <SidebarMenuButton asChild isActive={page.url.startsWith(item.href)} tooltip={{ children: item.title }}>
+                                        <Link href={item.href} prefetch>
+                                            {item.icon && <item.icon />}
+                                            <span>{item.title}</span>
+                                        </Link>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
+                            ))}
+                        </SidebarMenu>
+                    </SidebarGroup>
+                )}
+
+                {/* Super Admin Section - Only for super admins */}
                 {isSuperAdmin && (
                     <SidebarGroup className="px-2 py-0">
                         <SidebarGroupLabel>Super Admin</SidebarGroupLabel>

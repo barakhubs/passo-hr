@@ -39,14 +39,31 @@ class HandleInertiaRequests extends Middleware
     {
         [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
 
+        $user = $request->user();
+        $userWithRole = null;
+
+        if ($user) {
+            $userWithRole = $user->toArray();
+
+            // Get user's role in current organization
+            $currentOrganization = $user->currentOrganization();
+            if ($currentOrganization) {
+                $userOrganization = $user->organizations()->where('organization_id', $currentOrganization->id)->first();
+                if ($userOrganization) {
+                    $userWithRole['role'] = $userOrganization->pivot->role;
+                    $userWithRole['current_organization'] = $currentOrganization->only(['id', 'name', 'slug']);
+                }
+            }
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
-                'user' => $request->user(),
+                'user' => $userWithRole,
             ],
-            'ziggy' => fn (): array => [
+            'ziggy' => fn(): array => [
                 ...(new Ziggy)->toArray(),
                 'location' => $request->url(),
             ],

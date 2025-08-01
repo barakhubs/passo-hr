@@ -12,6 +12,7 @@ class TimeEntry extends Model
     protected $fillable = [
         'user_id',
         'organization_id',
+        'project_id',
         'task_title',
         'description',
         'project',
@@ -23,6 +24,24 @@ class TimeEntry extends Model
         'hourly_rate',
         'status',
     ];
+
+    // Status constants
+    const STATUS_RUNNING = 'running';
+    const STATUS_STOPPED = 'stopped';
+    const STATUS_PENDING = 'pending';
+    const STATUS_APPROVED = 'approved';
+    const STATUS_REJECTED = 'rejected';
+
+    public static function getStatuses(): array
+    {
+        return [
+            self::STATUS_RUNNING => 'Running',
+            self::STATUS_STOPPED => 'Stopped',
+            self::STATUS_PENDING => 'Pending Review',
+            self::STATUS_APPROVED => 'Approved',
+            self::STATUS_REJECTED => 'Rejected',
+        ];
+    }
 
     protected $casts = [
         'date' => 'date',
@@ -49,11 +68,19 @@ class TimeEntry extends Model
     }
 
     /**
+     * Get the project this time entry belongs to.
+     */
+    public function project()
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    /**
      * Check if the time entry is currently running.
      */
     public function isRunning(): bool
     {
-        return $this->status === 'running';
+        return $this->status === self::STATUS_RUNNING;
     }
 
     /**
@@ -61,7 +88,118 @@ class TimeEntry extends Model
      */
     public function isStopped(): bool
     {
-        return $this->status === 'stopped';
+        return $this->status === self::STATUS_STOPPED;
+    }
+
+    /**
+     * Check if the time entry is pending review.
+     */
+    public function isPending(): bool
+    {
+        return $this->status === self::STATUS_PENDING;
+    }
+
+    /**
+     * Check if the time entry is approved.
+     */
+    public function isApproved(): bool
+    {
+        return $this->status === self::STATUS_APPROVED;
+    }
+
+    /**
+     * Check if the time entry is rejected.
+     */
+    public function isRejected(): bool
+    {
+        return $this->status === self::STATUS_REJECTED;
+    }
+
+    /**
+     * Check if user can edit this time entry.
+     */
+    public function canEdit(User $user): bool
+    {
+        // Users can edit their own entries if not approved
+        if ($this->user_id === $user->id && !$this->isApproved()) {
+            return true;
+        }
+
+        // HR/Admin can edit all entries
+        if ($user->isAdminOf($this->organization)) {
+            return true;
+        }
+
+        // Project Manager can edit entries for their projects
+        if ($this->project_id && $this->project && $user->isProjectManagerOfProject($this->project)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Check if user can delete this time entry.
+     */
+    public function canDelete(User $user): bool
+    {
+        // Users can delete their own entries if not approved
+        if ($this->user_id === $user->id && !$this->isApproved()) {
+            return true;
+        }
+
+        // HR/Admin can delete all entries
+        if ($user->isAdminOf($this->organization)) {
+            return true;
+        }
+
+        // Project Manager can delete entries for their projects
+        if ($this->project && $user->isProjectManagerOfProject($this->project)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Check if user can change status of this time entry.
+     */
+    public function canChangeStatus(User $user): bool
+    {
+        // Users can change status of their own entries (except to approved)
+        if ($this->user_id === $user->id) {
+            return true;
+        }
+
+        // HR/Admin can change any status
+        if ($user->isAdminOf($this->organization)) {
+            return true;
+        }
+
+        // Project Manager can change status for their projects
+        if ($this->project && $user->isProjectManagerOfProject($this->project)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Check if user can approve/reject this time entry.
+     */
+    public function canApprove(User $user): bool
+    {
+        // HR/Admin can approve any entry
+        if ($user->isAdminOf($this->organization)) {
+            return true;
+        }
+
+        // Project Manager can approve entries for their projects
+        if ($this->project && $user->isProjectManagerOfProject($this->project)) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -73,7 +211,7 @@ class TimeEntry extends Model
             'start_time' => now(),
             'end_time' => null,
             'duration_minutes' => null,
-            'status' => 'running',
+            'status' => self::STATUS_RUNNING,
         ]);
     }
 
@@ -88,7 +226,7 @@ class TimeEntry extends Model
         $this->update([
             'end_time' => $endTime,
             'duration_minutes' => $duration,
-            'status' => 'stopped',
+            'status' => self::STATUS_STOPPED,
         ]);
     }
 
@@ -132,7 +270,7 @@ class TimeEntry extends Model
      */
     public function scopeRunning($query)
     {
-        return $query->where('status', 'running');
+        return $query->where('status', self::STATUS_RUNNING);
     }
 
     /**
@@ -140,7 +278,31 @@ class TimeEntry extends Model
      */
     public function scopeStopped($query)
     {
-        return $query->where('status', 'stopped');
+        return $query->where('status', self::STATUS_STOPPED);
+    }
+
+    /**
+     * Scope to get pending entries.
+     */
+    public function scopePending($query)
+    {
+        return $query->where('status', self::STATUS_PENDING);
+    }
+
+    /**
+     * Scope to get approved entries.
+     */
+    public function scopeApproved($query)
+    {
+        return $query->where('status', self::STATUS_APPROVED);
+    }
+
+    /**
+     * Scope to get rejected entries.
+     */
+    public function scopeRejected($query)
+    {
+        return $query->where('status', self::STATUS_REJECTED);
     }
 
     /**
@@ -162,8 +324,8 @@ class TimeEntry extends Model
     /**
      * Scope to get entries for a specific project.
      */
-    public function scopeProject($query, $project)
+    public function scopeProject($query, $projectId)
     {
-        return $query->where('project', $project);
+        return $query->where('project_id', $projectId);
     }
 }

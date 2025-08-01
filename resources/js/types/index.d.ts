@@ -40,5 +40,11 @@ export interface User {
     created_at: string;
     updated_at: string;
     is_super_admin?: boolean;
+    role?: string; // Current organization role: 'admin' | 'member'
+    current_organization?: {
+        id: number;
+        name: string;
+        slug: string;
+    };
     [key: string]: unknown; // This allows for additional properties...
 }

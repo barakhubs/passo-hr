@@ -88,6 +88,21 @@ Route::middleware(['auth', 'verified', 'org_admin'])->group(function () {
         Route::delete('time-entries/{timeEntry}', [TimeEntryController::class, 'destroy'])->name('time-entries.destroy');
         Route::post('time-entries/start', [TimeEntryController::class, 'start'])->name('time-entries.start');
         Route::post('time-entries/{timeEntry}/stop', [TimeEntryController::class, 'stop'])->name('time-entries.stop');
+        Route::patch('time-entries/{timeEntry}/status', [TimeEntryController::class, 'updateStatus'])->name('time-entries.update-status');
+
+        // Projects
+        Route::get('projects', [\App\Http\Controllers\HR\ProjectController::class, 'index'])->name('projects.index');
+        Route::get('projects/create', [\App\Http\Controllers\HR\ProjectController::class, 'create'])->name('projects.create');
+        Route::post('projects', [\App\Http\Controllers\HR\ProjectController::class, 'store'])->name('projects.store');
+        Route::get('projects/{project}', [\App\Http\Controllers\HR\ProjectController::class, 'show'])->name('projects.show');
+        Route::get('projects/{project}/edit', [\App\Http\Controllers\HR\ProjectController::class, 'edit'])->name('projects.edit');
+        Route::patch('projects/{project}', [\App\Http\Controllers\HR\ProjectController::class, 'update'])->name('projects.update');
+        Route::delete('projects/{project}', [\App\Http\Controllers\HR\ProjectController::class, 'destroy'])->name('projects.destroy');
+
+        // Project Members
+        Route::get('projects/{project}/members', [\App\Http\Controllers\HR\ProjectController::class, 'members'])->name('projects.members');
+        Route::post('projects/{project}/members', [\App\Http\Controllers\HR\ProjectController::class, 'storeMember'])->name('projects.members.store');
+        Route::delete('projects/{project}/members/{user}', [\App\Http\Controllers\HR\ProjectController::class, 'destroyMember'])->name('projects.members.destroy');
     });
 });
 
