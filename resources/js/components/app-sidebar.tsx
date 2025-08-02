@@ -77,7 +77,7 @@ const hrAdminNavItems: NavItem[] = [
 const hrEmployeeNavItems: NavItem[] = [
     {
         title: 'My Profile',
-        href: '/hr/employees/profile',
+        href: '/settings/profile',
         icon: UserCheck,
     },
     {
@@ -113,6 +113,25 @@ const orgAdminNavItems: NavItem[] = [
         title: 'Manage Members',
         href: '/organizations/members',
         icon: Users,
+    },
+];
+
+// Project Manager navigation items
+const projectManagerNavItems: NavItem[] = [
+    {
+        title: 'My Team',
+        href: '/hr/project-manager/team',
+        icon: Users,
+    },
+    {
+        title: 'Team Time Entries',
+        href: '/hr/project-manager/time-entries',
+        icon: Clock,
+    },
+    {
+        title: 'Team Leave Requests',
+        href: '/hr/project-manager/leave-requests',
+        icon: Calendar,
     },
 ];
 
@@ -156,11 +175,15 @@ export function AppSidebar() {
     const userRole = auth.user?.role || 'member';
     const isOrgAdmin = userRole === 'admin';
 
+    // Check if user is a project manager (has assigned projects)
+    const isProjectManager = Array.isArray(auth.user?.assigned_projects) && auth.user.assigned_projects.length > 0;
+
     // Determine which HR navigation items to show
     const hrNavItems = isOrgAdmin ? hrAdminNavItems : hrEmployeeNavItems;
 
     console.log('User role:', userRole);
     console.log('Is org admin:', isOrgAdmin);
+    console.log('Is project manager:', isProjectManager);
     console.log('Is super admin:', isSuperAdmin);
 
     return (
@@ -196,6 +219,25 @@ export function AppSidebar() {
                         ))}
                     </SidebarMenu>
                 </SidebarGroup>
+
+                {/* Project Manager Section - Only for project managers */}
+                {isProjectManager && !isOrgAdmin && (
+                    <SidebarGroup className="px-2 py-0">
+                        <SidebarGroupLabel>Project Management</SidebarGroupLabel>
+                        <SidebarMenu>
+                            {projectManagerNavItems.map((item) => (
+                                <SidebarMenuItem key={item.title}>
+                                    <SidebarMenuButton asChild isActive={page.url.startsWith(item.href)} tooltip={{ children: item.title }}>
+                                        <Link href={item.href} prefetch>
+                                            {item.icon && <item.icon />}
+                                            <span>{item.title}</span>
+                                        </Link>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
+                            ))}
+                        </SidebarMenu>
+                    </SidebarGroup>
+                )}
 
                 {/* Organization Admin Section - Only for organization admins */}
                 {isOrgAdmin && (

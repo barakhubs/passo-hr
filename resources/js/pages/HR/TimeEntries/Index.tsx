@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { Head, Link, router } from '@inertiajs/react';
-import { Clock, Eye, Filter, Play, Plus, Search, Square, Timer } from 'lucide-react';
+import { Clock, Eye, Filter, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 
 interface User {
@@ -54,10 +54,9 @@ interface Props {
     canManageTime: boolean;
     isAdmin: boolean;
     statuses: Record<string, string>;
-    activeTimeEntry?: TimeEntry;
 }
 
-export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntry, isAdmin, statuses }: Props) {
+export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Props) {
     const [searchTerm, setSearchTerm] = useState('');
     const [projectFilter, setProjectFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('all');
@@ -75,21 +74,17 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
         return matchesSearch && matchesProject && matchesStatus;
     });
 
-    const handleStartTimer = () => {
-        router.post('/hr/time-entries/start');
-    };
-
-    const handleStopTimer = (entryId: number) => {
-        router.post(`/hr/time-entries/${entryId}/stop`);
-    };
-
     const handleUpdateStatus = (entryId: number, status: string) => {
-        router.patch(`/hr/time-entries/${entryId}/status`, { status }, {
-            preserveScroll: true,
-            onSuccess: () => {
-                // Optional: Show success message
+        router.patch(
+            `/hr/time-entries/${entryId}/status`,
+            { status },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    // Optional: Show success message
+                },
             },
-        });
+        );
     };
 
     const handleDeleteEntry = (entryId: number) => {
@@ -102,9 +97,8 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
 
     const getStatusBadgeVariant = (status: string) => {
         switch (status) {
-            case 'running':
-                return 'default';
             case 'stopped':
+            case 'submitted':
                 return 'secondary';
             case 'pending':
                 return 'outline';
@@ -168,11 +162,9 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
         return 0;
     };
 
-    const activeEntries = timeEntries.filter((entry) => !entry.end_time);
     const billableEntries = timeEntries.filter((entry) => entry.is_billable);
     const totalHours = calculateTotalHours(timeEntries);
     const totalBillableHours = calculateTotalHours(billableEntries);
-    console.log('filteredEntries', filteredEntries);
 
     return (
         <AppLayout>
@@ -185,17 +177,6 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
                         <p className="text-muted-foreground">Track time spent on projects and tasks</p>
                     </div>
                     <div className="flex space-x-2">
-                        {activeTimeEntry ? (
-                            <Button variant="destructive" onClick={() => handleStopTimer(activeTimeEntry.id)}>
-                                <Square className="mr-2 h-4 w-4" />
-                                Stop Timer
-                            </Button>
-                        ) : (
-                            <Button onClick={handleStartTimer}>
-                                <Play className="mr-2 h-4 w-4" />
-                                Start Timer
-                            </Button>
-                        )}
                         <Button variant="outline" asChild>
                             <Link href="/hr/time-entries/create">
                                 <Plus className="mr-2 h-4 w-4" />
@@ -204,33 +185,6 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
                         </Button>
                     </div>
                 </div>
-
-                {/* Active Timer Alert */}
-                {activeTimeEntry && (
-                    <Card className="border-green-200 bg-green-50">
-                        <CardContent className="pt-6">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center space-x-4">
-                                    <div className="flex items-center space-x-2">
-                                        <Timer className="h-5 w-5 animate-pulse text-green-600" />
-                                        <span className="font-medium text-green-800">Timer Running</span>
-                                    </div>
-                                    <div className="text-sm text-green-700">Started: {formatDateTime(activeTimeEntry.start_time)}</div>
-                                    {activeTimeEntry.project && <Badge variant="secondary">{activeTimeEntry.project.name}</Badge>}
-                                </div>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => handleStopTimer(activeTimeEntry.id)}
-                                    className="border-green-300 text-green-700 hover:bg-green-100"
-                                >
-                                    <Square className="mr-2 h-4 w-4" />
-                                    Stop
-                                </Button>
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
 
                 {/* Stats */}
                 <div className="grid gap-4 md:grid-cols-4">
@@ -245,11 +199,13 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
                     </Card>
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Active Timers</CardTitle>
-                            <Timer className="h-4 w-4 text-green-600" />
+                            <CardTitle className="text-sm font-medium">Pending Approval</CardTitle>
+                            <Clock className="h-4 w-4 text-orange-600" />
                         </CardHeader>
                         <CardContent>
-                            <div className="text-2xl font-bold text-green-600">{activeEntries.length}</div>
+                            <div className="text-2xl font-bold text-orange-600">
+                                {timeEntries.filter((entry) => entry.status === 'pending').length}
+                            </div>
                         </CardContent>
                     </Card>
                     <Card>
@@ -363,11 +319,7 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
                                         <TableCell>
                                             <div className="text-sm">
                                                 <div>{formatDateTime(entry.start_time)}</div>
-                                                {entry.end_time ? (
-                                                    <div className="text-muted-foreground">to {formatDateTime(entry.end_time)}</div>
-                                                ) : (
-                                                    <div className="font-medium text-green-600">Running</div>
-                                                )}
+                                                {entry.end_time && <div className="text-muted-foreground">to {formatDateTime(entry.end_time)}</div>}
                                             </div>
                                         </TableCell>
                                         <TableCell>
@@ -382,16 +334,10 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex items-center space-x-1">
-                                                <Badge variant={getStatusBadgeVariant(entry.status)}>
-                                                    {entry.status === 'running' && <Timer className="mr-1 h-3 w-3" />}
-                                                    {statuses[entry.status] || entry.status}
-                                                </Badge>
+                                                <Badge variant={getStatusBadgeVariant(entry.status)}>{statuses[entry.status] || entry.status}</Badge>
                                                 {entry.can_change_status && (
-                                                    <Select
-                                                        value={entry.status}
-                                                        onValueChange={(value) => handleUpdateStatus(entry.id, value)}
-                                                    >
-                                                        <SelectTrigger className="h-6 w-6 p-0 border-none">
+                                                    <Select value={entry.status} onValueChange={(value) => handleUpdateStatus(entry.id, value)}>
+                                                        <SelectTrigger className="h-6 w-6 border-none p-0">
                                                             <span className="sr-only">Change status</span>
                                                         </SelectTrigger>
                                                         <SelectContent>
@@ -412,16 +358,6 @@ export default function TimeEntriesIndex({ timeEntries, projects, activeTimeEntr
                                                         <Eye className="h-4 w-4" />
                                                     </Link>
                                                 </Button>
-                                                {entry.status === 'running' && (
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => handleStopTimer(entry.id)}
-                                                        className="text-red-600 hover:text-red-700"
-                                                    >
-                                                        <Square className="h-4 w-4" />
-                                                    </Button>
-                                                )}
                                                 {entry.can_delete && (
                                                     <Button
                                                         variant="outline"

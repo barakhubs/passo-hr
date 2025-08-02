@@ -33,13 +33,30 @@ class LeaveRequestController extends Controller
             $query->where('user_id', $user->id);
         }
 
-        $leaveRequests = $query->get();
+        $leaveRequests = $query->get()->map(function ($leaveRequest) use ($user) {
+            return [
+                'id' => $leaveRequest->id,
+                'type' => $leaveRequest->type,
+                'start_date' => $leaveRequest->start_date,
+                'end_date' => $leaveRequest->end_date,
+                'days_requested' => $leaveRequest->days_requested,
+                'reason' => $leaveRequest->reason,
+                'status' => $leaveRequest->status,
+                'reviewed_by' => $leaveRequest->reviewed_by,
+                'reviewed_at' => $leaveRequest->reviewed_at,
+                'review_notes' => $leaveRequest->review_notes,
+                'created_at' => $leaveRequest->created_at,
+                'user' => $leaveRequest->user,
+                'reviewer' => $leaveRequest->reviewer,
+                'can_approve' => $leaveRequest->canApprove($user),
+            ];
+        });
 
         return Inertia::render('HR/LeaveRequests/Index', [
             'leaveRequests' => $leaveRequests,
             'organization' => $organization,
             'leaveTypes' => LeaveRequest::getLeaveTypes(),
-            'canManageLeave' => $user->isAdminOf($organization),
+            'canManageLeave' => $user->isAdminOf($organization) || $user->assignedProjects()->where('organization_id', $organization->id)->exists(),
             'filters' => $request->only(['status']),
         ]);
     }
@@ -129,8 +146,8 @@ class LeaveRequestController extends Controller
             abort(404);
         }
 
-        if (!$user->isAdminOf($organization)) {
-            abort(403);
+        if (!$leaveRequest->canApprove($user)) {
+            abort(403, 'You are not authorized to approve this leave request.');
         }
 
         if (!$leaveRequest->isPending()) {
@@ -155,8 +172,8 @@ class LeaveRequestController extends Controller
             abort(404);
         }
 
-        if (!$user->isAdminOf($organization)) {
-            abort(403);
+        if (!$leaveRequest->canApprove($user)) {
+            abort(403, 'You are not authorized to reject this leave request.');
         }
 
         if (!$leaveRequest->isPending()) {

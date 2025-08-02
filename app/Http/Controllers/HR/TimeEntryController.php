@@ -28,6 +28,16 @@ class TimeEntryController extends Controller
         if ($user->isAdminOf($organization)) {
             // HR/Admin can see all entries
             // No additional filtering needed
+        } elseif ($user->isProjectManagerOf($organization)) {
+            // Project managers can see their project entries and their own entries
+            $projectIds = $user->assignedProjects()
+                ->where('organization_id', $organization->id)
+                ->pluck('id');
+
+            $query->where(function ($q) use ($user, $projectIds) {
+                $q->where('user_id', $user->id)
+                    ->orWhereIn('project_id', $projectIds);
+            });
         } else {
             // Regular employees can only see their own entries
             $query->where('user_id', $user->id);
@@ -59,6 +69,7 @@ class TimeEntryController extends Controller
             $entry->can_edit = $entry->canEdit($user);
             $entry->can_delete = $entry->canDelete($user);
             $entry->can_change_status = $entry->canChangeStatus($user);
+            $entry->can_approve = $entry->canApprove($user);
         });
 
         // Get active projects for filter dropdown
@@ -83,8 +94,9 @@ class TimeEntryController extends Controller
             'organization' => $organization,
             'projects' => $projects,
             'activeTimeEntry' => $runningEntry,
-            'canManageTime' => $user->isAdminOf($organization),
+            'canManageTime' => $user->isAdminOf($organization) || $user->isProjectManagerOf($organization),
             'isAdmin' => $user->isAdminOf($organization),
+            'isProjectManager' => $user->isProjectManagerOf($organization),
             'statuses' => \App\Models\TimeEntry::getStatuses(),
             'filters' => $request->only(['start_date', 'end_date', 'project_id', 'status']),
         ]);
@@ -184,6 +196,8 @@ class TimeEntryController extends Controller
         ]);
     }
 
+    // Timer functionality disabled as per requirement
+    /*
     public function start(Request $request)
     {
         $user = $request->user();
@@ -250,6 +264,7 @@ class TimeEntryController extends Controller
             'message' => 'Timer stopped successfully.',
         ]);
     }
+    */
 
     public function update(Request $request, TimeEntry $timeEntry)
     {
@@ -278,11 +293,13 @@ class TimeEntryController extends Controller
             'status' => 'sometimes|string|in:' . implode(',', array_keys(\App\Models\TimeEntry::getStatuses())),
         ]);
 
-        // Check if user is trying to set status to approved (only HR can do this)
-        if (isset($validated['status']) && 
-            $validated['status'] === \App\Models\TimeEntry::STATUS_APPROVED && 
-            !$user->isAdminOf($organization)) {
-            return back()->withErrors(['status' => 'Only HR can approve time entries.']);
+        // Check if user is trying to set status to approved (only HR/PM can do this)
+        if (
+            isset($validated['status']) &&
+            $validated['status'] === \App\Models\TimeEntry::STATUS_APPROVED &&
+            !$timeEntry->canApprove($user)
+        ) {
+            return back()->withErrors(['status' => 'Only HR or Project Managers can approve time entries.']);
         }
 
         // Recalculate duration if times are updated
@@ -330,8 +347,8 @@ class TimeEntryController extends Controller
         ]);
 
         // Regular employees cannot set status to approved
-        if (!$user->isAdminOf($organization) && $validated['status'] === \App\Models\TimeEntry::STATUS_APPROVED) {
-            return response()->json(['error' => 'Only HR can approve time entries'], 403);
+        if (!$timeEntry->canApprove($user) && $validated['status'] === \App\Models\TimeEntry::STATUS_APPROVED) {
+            return response()->json(['error' => 'Only HR or Project Managers can approve time entries'], 403);
         }
 
         $timeEntry->update([

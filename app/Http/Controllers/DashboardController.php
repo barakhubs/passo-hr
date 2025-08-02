@@ -68,6 +68,12 @@ class DashboardController extends Controller
                 'email' => $user->email,
                 'avatar' => $user->avatar,
                 'can_create_organization' => $user->canCreateOrganization(),
+                // Employee fields
+                'phone' => $user->phone,
+                'employee_id' => $user->employee_id,
+                'job_title' => $user->job_title,
+                'department' => $user->department,
+                'hire_date' => $user->hire_date,
             ],
         ]);
     }

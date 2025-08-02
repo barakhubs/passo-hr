@@ -76,6 +76,9 @@ class ProjectController extends Controller
 
         return Inertia::render('HR/Projects/Create', [
             'organization' => $organization,
+            'organizationUsers' => $organization->users()
+                ->select('users.id', 'users.name', 'users.email')
+                ->get(),
         ]);
     }
 
@@ -98,11 +101,25 @@ class ProjectController extends Controller
             'budget' => 'nullable|numeric|min:0',
             'client' => 'nullable|string|max:255',
             'color' => 'required|string|regex:/^#[0-9A-Fa-f]{6}$/',
+            'project_manager_id' => 'nullable|exists:users,id',
         ]);
+
+        // Validate that the project manager belongs to the organization
+        if (isset($validated['project_manager_id'])) {
+            $pmExists = $organization->users()
+                ->where('user_id', $validated['project_manager_id'])
+                ->exists();
+
+            if (!$pmExists) {
+                return back()->withErrors(['project_manager_id' => 'Project manager must be a member of the organization.']);
+            }
+        }
 
         $project = $organization->projects()->create([
             ...$validated,
             'created_by' => $user->id,
+            // If no project manager is set, default to the creator (HR)
+            'project_manager_id' => $validated['project_manager_id'] ?? $user->id,
         ]);
 
         return redirect()->route('hr.projects.show', $project)
@@ -120,6 +137,7 @@ class ProjectController extends Controller
 
         $project->load([
             'creator',
+            'projectManager',
             'timeEntries' => function ($query) {
                 $query->with('user')->orderBy('date', 'desc')->limit(20);
             }
@@ -138,6 +156,11 @@ class ProjectController extends Controller
                 'client' => $project->client,
                 'color' => $project->color,
                 'creator' => $project->creator->name,
+                'project_manager' => $project->projectManager ? [
+                    'id' => $project->projectManager->id,
+                    'name' => $project->projectManager->name,
+                    'email' => $project->projectManager->email,
+                ] : null,
                 'total_hours' => $project->total_hours,
                 'billable_hours' => $project->billable_hours,
                 'is_active' => $project->isActive(),
@@ -170,9 +193,16 @@ class ProjectController extends Controller
             abort(403);
         }
 
+        // Get organization users for project manager selection
+        $organizationUsers = $organization->users()
+            ->select('users.id', 'users.name', 'users.email')
+            ->orderBy('users.name')
+            ->get();
+
         return Inertia::render('HR/Projects/Edit', [
             'project' => $project,
             'organization' => $organization,
+            'organizationUsers' => $organizationUsers,
         ]);
     }
 
@@ -195,7 +225,19 @@ class ProjectController extends Controller
             'budget' => 'nullable|numeric|min:0',
             'client' => 'nullable|string|max:255',
             'color' => 'required|string|regex:/^#[0-9A-Fa-f]{6}$/',
+            'project_manager_id' => 'nullable|exists:users,id',
         ]);
+
+        // Validate that the project manager belongs to the organization
+        if (isset($validated['project_manager_id'])) {
+            $pmExists = $organization->users()
+                ->where('user_id', $validated['project_manager_id'])
+                ->exists();
+
+            if (!$pmExists) {
+                return back()->withErrors(['project_manager_id' => 'Project manager must be a member of the organization.']);
+            }
+        }
 
         $project->update($validated);
 

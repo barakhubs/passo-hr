@@ -27,6 +27,11 @@ interface Project {
     client?: string;
     color: string;
     creator: string;
+    project_manager?: {
+        id: number;
+        name: string;
+        email: string;
+    } | null;
     total_hours: number;
     billable_hours: number;
     is_active: boolean;
@@ -158,6 +163,19 @@ export default function ProjectShow({ project }: Props) {
                             <div className="flex items-center justify-between">
                                 <span className="text-sm font-medium">Priority</span>
                                 {getPriorityBadge(project.priority)}
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-medium">Project Manager</span>
+                                <span className="text-sm">
+                                    {project.project_manager ? (
+                                        <div className="text-right">
+                                            <div className="font-medium">{project.project_manager.name}</div>
+                                            <div className="text-xs text-muted-foreground">{project.project_manager.email}</div>
+                                        </div>
+                                    ) : (
+                                        <span className="text-muted-foreground">HR (Default)</span>
+                                    )}
+                                </span>
                             </div>
                             <div className="flex items-center justify-between">
                                 <span className="text-sm font-medium">Client</span>

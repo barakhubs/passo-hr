@@ -10,6 +10,8 @@ use App\Http\Controllers\HR\EmployeeController;
 use App\Http\Controllers\HR\LeaveRequestController;
 use App\Http\Controllers\HR\DocumentController;
 use App\Http\Controllers\HR\TimeEntryController;
+use App\Http\Controllers\ProjectManager\TimeEntryController as ProjectManagerTimeEntryController;
+use App\Http\Controllers\ProjectManager\LeaveRequestController as ProjectManagerLeaveRequestController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -103,6 +105,27 @@ Route::middleware(['auth', 'verified', 'org_admin'])->group(function () {
         Route::get('projects/{project}/members', [\App\Http\Controllers\HR\ProjectController::class, 'members'])->name('projects.members');
         Route::post('projects/{project}/members', [\App\Http\Controllers\HR\ProjectController::class, 'storeMember'])->name('projects.members.store');
         Route::delete('projects/{project}/members/{user}', [\App\Http\Controllers\HR\ProjectController::class, 'destroyMember'])->name('projects.members.destroy');
+    });
+
+    // Project Manager Routes
+    Route::prefix('hr/project-manager')->name('hr.project-manager.')->group(function () {
+        // Team Management
+        Route::get('team', [\App\Http\Controllers\HR\ProjectManager\TeamController::class, 'index'])->name('team.index');
+        Route::get('team/{user}', [\App\Http\Controllers\HR\ProjectManager\TeamController::class, 'show'])->name('team.show');
+        Route::post('team/add-member', [\App\Http\Controllers\HR\ProjectManager\TeamController::class, 'addMember'])->name('team.add-member');
+        Route::post('team/remove-member', [\App\Http\Controllers\HR\ProjectManager\TeamController::class, 'removeMember'])->name('team.remove-member');
+
+        // Time Entries Management
+        Route::get('time-entries', [\App\Http\Controllers\HR\ProjectManager\TimeEntryController::class, 'index'])->name('time-entries.index');
+        Route::get('time-entries/{timeEntry}', [\App\Http\Controllers\HR\ProjectManager\TimeEntryController::class, 'show'])->name('time-entries.show');
+        Route::post('time-entries/{timeEntry}/approve', [\App\Http\Controllers\HR\ProjectManager\TimeEntryController::class, 'approve'])->name('time-entries.approve');
+        Route::post('time-entries/{timeEntry}/reject', [\App\Http\Controllers\HR\ProjectManager\TimeEntryController::class, 'reject'])->name('time-entries.reject');
+
+        // Leave Requests Management
+        Route::get('leave-requests', [\App\Http\Controllers\HR\ProjectManager\LeaveRequestController::class, 'index'])->name('leave-requests.index');
+        Route::get('leave-requests/{leaveRequest}', [\App\Http\Controllers\HR\ProjectManager\LeaveRequestController::class, 'show'])->name('leave-requests.show');
+        Route::post('leave-requests/{leaveRequest}/approve', [\App\Http\Controllers\HR\ProjectManager\LeaveRequestController::class, 'approve'])->name('leave-requests.approve');
+        Route::post('leave-requests/{leaveRequest}/reject', [\App\Http\Controllers\HR\ProjectManager\LeaveRequestController::class, 'reject'])->name('leave-requests.reject');
     });
 });
 

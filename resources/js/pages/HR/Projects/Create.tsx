@@ -8,7 +8,17 @@ import AppLayout from '@/layouts/app-layout';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, FolderOpen, Save } from 'lucide-react';
 
-export default function ProjectCreate() {
+interface User {
+    id: number;
+    name: string;
+    email: string;
+}
+
+interface Props {
+    organizationUsers: User[];
+}
+
+export default function ProjectCreate({ organizationUsers }: Props) {
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         description: '',
@@ -19,6 +29,7 @@ export default function ProjectCreate() {
         budget: '',
         client: '',
         color: '#3B82F6',
+        project_manager_id: 'none',
     });
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -147,6 +158,31 @@ export default function ProjectCreate() {
                                         </Select>
                                         {errors.priority && <p className="text-sm text-red-600">{errors.priority}</p>}
                                     </div>
+                                </div>
+
+                                {/* Project Manager */}
+                                <div className="space-y-2">
+                                    <Label htmlFor="project_manager_id">Project Manager</Label>
+                                    <Select
+                                        value={data.project_manager_id}
+                                        onValueChange={(value) => setData('project_manager_id', value === 'none' ? '' : value)}
+                                    >
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select project manager (default: HR)" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="none">No specific manager (HR will manage)</SelectItem>
+                                            {organizationUsers.map((user) => (
+                                                <SelectItem key={user.id} value={user.id.toString()}>
+                                                    {user.name} ({user.email})
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {errors.project_manager_id && <p className="text-sm text-red-600">{errors.project_manager_id}</p>}
+                                    <p className="text-sm text-muted-foreground">
+                                        The project manager can approve time entries and manage team assignments for this project.
+                                    </p>
                                 </div>
 
                                 {/* Timeline */}

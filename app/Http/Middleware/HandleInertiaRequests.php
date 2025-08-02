@@ -53,6 +53,12 @@ class HandleInertiaRequests extends Middleware
                     $userWithRole['role'] = $userOrganization->pivot->role;
                     $userWithRole['current_organization'] = $currentOrganization->only(['id', 'name', 'slug']);
                 }
+
+                // Get assigned projects for project manager functionality
+                $assignedProjects = $user->assignedProjects()
+                    ->where('organization_id', $currentOrganization->id)
+                    ->get(['id', 'name']);
+                $userWithRole['assigned_projects'] = $assignedProjects->toArray();
             }
         }
 

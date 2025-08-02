@@ -143,4 +143,28 @@ class LeaveRequest extends Model
     {
         return $query->where('organization_id', $organizationId);
     }
+
+    /**
+     * Check if a user can approve this leave request.
+     */
+    public function canApprove(User $user): bool
+    {
+        $organization = $user->currentOrganization();
+
+        // HR admins can approve all leave requests
+        if ($user->isAdminOf($organization)) {
+            return true;
+        }
+
+        // Project managers can approve leave requests from users in their projects
+        $managedProjects = $user->assignedProjects()->where('organization_id', $organization->id)->get();
+
+        foreach ($managedProjects as $project) {
+            if ($project->users()->where('user_id', $this->user_id)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

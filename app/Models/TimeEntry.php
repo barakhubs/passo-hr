@@ -131,8 +131,11 @@ class TimeEntry extends Model
         }
 
         // Project Manager can edit entries for their projects
-        if ($this->project_id && $this->project && $user->isProjectManagerOfProject($this->project)) {
-            return true;
+        if ($this->project_id) {
+            $project = $this->project()->first();
+            if ($project && $user->isProjectManagerOfProject($project)) {
+                return true;
+            }
         }
 
         return false;
@@ -154,8 +157,11 @@ class TimeEntry extends Model
         }
 
         // Project Manager can delete entries for their projects
-        if ($this->project && $user->isProjectManagerOfProject($this->project)) {
-            return true;
+        if ($this->project_id) {
+            $project = $this->project()->first();
+            if ($project && $user->isProjectManagerOfProject($project)) {
+                return true;
+            }
         }
 
         return false;
@@ -177,8 +183,11 @@ class TimeEntry extends Model
         }
 
         // Project Manager can change status for their projects
-        if ($this->project && $user->isProjectManagerOfProject($this->project)) {
-            return true;
+        if ($this->project_id) {
+            $project = $this->project()->first();
+            if ($project && $user->isProjectManagerOfProject($project)) {
+                return true;
+            }
         }
 
         return false;
@@ -195,8 +204,11 @@ class TimeEntry extends Model
         }
 
         // Project Manager can approve entries for their projects
-        if ($this->project && $user->isProjectManagerOfProject($this->project)) {
-            return true;
+        if ($this->project_id) {
+            $project = $this->project()->first();
+            if ($project && $user->isProjectManagerOfProject($project)) {
+                return true;
+            }
         }
 
         return false;
