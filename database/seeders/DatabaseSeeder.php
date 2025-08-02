@@ -13,12 +13,20 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            PlanSeeder::class,
+            UserSeeder::class,
+            OrganizationSeeder::class,
+            ProjectSeeder::class,
+            PermissionSeeder::class,
         ]);
-        
+
+        $this->command->info('🎉 Database seeded successfully!');
+        $this->command->info('');
+        $this->command->info('Demo credentials:');
+        $this->command->info('Super Admin (SaaS): superadmin@passohr.com / password');
+        $this->command->info('Org Admin: admin@passohr.com / password');
+        $this->command->info('HR Manager: manager@passohr.com / password');
+        $this->command->info('Employee: alice@passohr.com / password');
     }
 }

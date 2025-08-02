@@ -28,18 +28,9 @@ class TimeEntryController extends Controller
         if ($user->isAdminOf($organization)) {
             // HR/Admin can see all entries
             // No additional filtering needed
-        } elseif ($user->isProjectManagerOf($organization)) {
-            // Project managers can see their project entries and their own entries
-            $projectIds = $user->assignedProjects()
-                ->where('organization_id', $organization->id)
-                ->pluck('id');
-
-            $query->where(function ($q) use ($user, $projectIds) {
-                $q->where('user_id', $user->id)
-                    ->orWhereIn('project_id', $projectIds);
-            });
         } else {
-            // Regular employees can only see their own entries
+            // All other users (including project managers) can only see their own entries in "My Time Tracking"
+            // Project managers have a separate "Team Time Entries" section for supervising team entries
             $query->where('user_id', $user->id);
         }
 
@@ -112,11 +103,12 @@ class TimeEntryController extends Controller
                 ->with('error', 'Please select an organization first.');
         }
 
-        // Get active projects for dropdown
-        $projects = $organization->projects()
-            ->active()
-            ->orderBy('name')
-            ->get(['id', 'name', 'color']);
+        // Get projects where the user is assigned as a member
+        $projects = $user->projects()
+            ->where('projects.organization_id', $organization->id)
+            ->where('projects.status', 'active')
+            ->orderBy('projects.name')
+            ->get(['projects.id', 'projects.name', 'projects.color']);
 
         return Inertia::render('HR/TimeEntries/Create', [
             'organization' => $organization,
@@ -266,6 +258,34 @@ class TimeEntryController extends Controller
     }
     */
 
+    public function edit(Request $request, TimeEntry $timeEntry)
+    {
+        $user = $request->user();
+        $organization = $user->currentOrganization();
+
+        if (!$organization || $timeEntry->organization_id !== $organization->id) {
+            abort(404);
+        }
+
+        // Check permissions - use the model's permission method
+        if (!$timeEntry->canEdit($user)) {
+            abort(403, 'Unauthorized to edit this time entry');
+        }
+
+        // Get projects where the user is assigned as a member
+        $projects = $user->projects()
+            ->where('projects.organization_id', $organization->id)
+            ->where('projects.status', 'active')
+            ->orderBy('projects.name')
+            ->get(['projects.id', 'projects.name', 'projects.color']);
+
+        return Inertia::render('HR/TimeEntries/Edit', [
+            'timeEntry' => $timeEntry->load(['user', 'project']),
+            'organization' => $organization,
+            'projects' => $projects,
+        ]);
+    }
+
     public function update(Request $request, TimeEntry $timeEntry)
     {
         $user = $request->user();
@@ -335,11 +355,11 @@ class TimeEntryController extends Controller
         $organization = $user->currentOrganization();
 
         if (!$organization || $timeEntry->organization_id !== $organization->id) {
-            return response()->json(['error' => 'Time entry not found'], 404);
+            abort(404);
         }
 
         if (!$timeEntry->canChangeStatus($user)) {
-            return response()->json(['error' => 'Unauthorized to change status'], 403);
+            abort(403, 'Unauthorized to change status');
         }
 
         $validated = $request->validate([
@@ -348,18 +368,14 @@ class TimeEntryController extends Controller
 
         // Regular employees cannot set status to approved
         if (!$timeEntry->canApprove($user) && $validated['status'] === \App\Models\TimeEntry::STATUS_APPROVED) {
-            return response()->json(['error' => 'Only HR or Project Managers can approve time entries'], 403);
+            return back()->withErrors(['status' => 'Only HR or Project Managers can approve time entries']);
         }
 
         $timeEntry->update([
             'status' => $validated['status'],
         ]);
 
-        return response()->json([
-            'success' => true,
-            'timeEntry' => $timeEntry->fresh(),
-            'message' => 'Status updated successfully.',
-        ]);
+        return back()->with('success', 'Status updated successfully.');
     }
 
     public function destroy(Request $request, TimeEntry $timeEntry)

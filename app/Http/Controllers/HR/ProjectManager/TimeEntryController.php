@@ -5,28 +5,49 @@ namespace App\Http\Controllers\HR\ProjectManager;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\TimeEntry;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 class TimeEntryController extends Controller
 {
     /**
      * Check if the current user is authorized to manage this time entry
-     * @phpstan-ignore-next-line
      */
     private function isAuthorizedToManage(TimeEntry $timeEntry): bool
     {
         $user = Auth::user();
 
-        // @phpstan-ignore-next-line
-        if (!$user || !$timeEntry->project || !$timeEntry->project->project_manager_id) {
+        if (!$user instanceof User) {
             return false;
         }
 
-        // Use string comparison to avoid type issues
-        // @phpstan-ignore-next-line
-        return (string) $timeEntry->project->project_manager_id === (string) $user->id;
+        // Load the project relationship if not already loaded
+        if (!$timeEntry->relationLoaded('project')) {
+            $timeEntry->load('project');
+        }
+
+        // If the time entry has no project, check if user is project manager of any project with this user
+        if (!$timeEntry->project) {
+            // Get projects where current user is project manager and the time entry user is a member
+            $managedProjects = Project::where('project_manager_id', $user->id)
+                ->whereHas('users', function ($query) use ($timeEntry) {
+                    $query->where('users.id', $timeEntry->user_id);
+                })
+                ->exists();
+
+            return $managedProjects;
+        }
+
+        // Check if current user is the project manager for this specific project
+        if ($timeEntry->project) {
+            /** @phpstan-ignore-next-line */
+            return $timeEntry->project->project_manager_id == $user->id;
+        }
+
+        return false;
     }
 
     public function index(Request $request)
@@ -53,6 +74,13 @@ class TimeEntryController extends Controller
                 ],
                 'projects' => [],
                 'users' => [],
+                'statuses' => [
+                    'pending' => 'Pending Review',
+                    'approved' => 'Approved',
+                    'rejected' => 'Rejected',
+                    'running' => 'Running',
+                    'stopped' => 'Stopped',
+                ],
                 'filters' => $request->only(['search', 'project_id', 'status', 'user_id']),
             ]);
         }
@@ -84,6 +112,37 @@ class TimeEntryController extends Controller
             $query->where('user_id', $request->get('user_id'));
         }
 
+        // Date filtering
+        if ($request->filled('date_filter')) {
+            $dateFilter = $request->get('date_filter');
+            $now = now();
+
+            switch ($dateFilter) {
+                case 'today':
+                    $query->whereDate('date', $now->toDateString());
+                    break;
+                case 'thisWeek':
+                    $startOfWeek = $now->copy()->startOfWeek();
+                    $endOfWeek = $now->copy()->endOfWeek();
+                    $query->whereBetween('date', [$startOfWeek->toDateString(), $endOfWeek->toDateString()]);
+                    break;
+                case 'lastWeek':
+                    $startOfLastWeek = $now->copy()->subWeek()->startOfWeek();
+                    $endOfLastWeek = $now->copy()->subWeek()->endOfWeek();
+                    $query->whereBetween('date', [$startOfLastWeek->toDateString(), $endOfLastWeek->toDateString()]);
+                    break;
+                case 'thisMonth':
+                    $query->whereMonth('date', $now->month)
+                        ->whereYear('date', $now->year);
+                    break;
+                case 'lastMonth':
+                    $lastMonth = $now->copy()->subMonth();
+                    $query->whereMonth('date', $lastMonth->month)
+                        ->whereYear('date', $lastMonth->year);
+                    break;
+            }
+        }
+
         $timeEntries = $query->orderBy('date', 'desc')
             ->orderBy('created_at', 'desc')
             ->paginate(20)
@@ -112,7 +171,14 @@ class TimeEntryController extends Controller
                 ];
             }),
             'users' => $projectUsers->sortBy('name')->values(),
-            'filters' => $request->only(['search', 'project_id', 'status', 'user_id']),
+            'statuses' => [
+                'pending' => 'Pending Review',
+                'approved' => 'Approved',
+                'rejected' => 'Rejected',
+                'running' => 'Running',
+                'stopped' => 'Stopped',
+            ],
+            'filters' => $request->only(['search', 'project_id', 'status', 'user_id', 'date_filter']),
         ]);
     }
 
@@ -151,6 +217,34 @@ class TimeEntryController extends Controller
         ]);
 
         return back()->with('success', 'Time entry rejected successfully.');
+    }
+
+    public function updateStatus(TimeEntry $timeEntry, Request $request)
+    {
+        if (!$this->isAuthorizedToManage($timeEntry)) {
+            abort(403, 'You are not authorized to update this time entry.');
+        }
+
+        $request->validate([
+            'status' => 'required|in:pending,approved,rejected',
+        ]);
+
+        $status = $request->get('status');
+        $user = Auth::user();
+
+        // Update the time entry status
+        $updateData = ['status' => $status];
+
+        // If approving or rejecting, add approval data
+        if (in_array($status, ['approved', 'rejected'])) {
+            $updateData['approved_by'] = $user->id;
+            $updateData['approved_at'] = now();
+        }
+
+        $timeEntry->update($updateData);
+
+        $statusLabel = ucfirst($status);
+        return back()->with('success', "Time entry {$statusLabel} successfully.");
     }
 
     public function show(TimeEntry $timeEntry)

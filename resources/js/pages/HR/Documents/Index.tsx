@@ -1,4 +1,3 @@
-
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,6 +20,8 @@ interface EmployeeDocument {
     id: number;
     name: string;
     type: string;
+    access_level: string;
+    category?: string;
     file_path: string;
     file_size: number;
     expiry_date?: string;
@@ -28,6 +29,10 @@ interface EmployeeDocument {
     created_at: string;
     updated_at: string;
     user: User;
+    project?: {
+        id: number;
+        name: string;
+    };
 }
 
 interface Organization {
@@ -39,21 +44,35 @@ interface Organization {
 interface Props {
     organization: Organization;
     documents: EmployeeDocument[];
+    documentTypes: Record<string, string>;
+    accessLevels: Record<string, string>;
+    categories: Record<string, string>;
+    projects: Array<{ id: number; name: string }>;
     canManageDocuments: boolean;
 }
 
-export default function DocumentsIndex({ documents, canManageDocuments }: Props) {
+export default function DocumentsIndex({ documents, documentTypes, accessLevels, categories, projects, canManageDocuments }: Props) {
     const [searchTerm, setSearchTerm] = useState('');
     const [typeFilter, setTypeFilter] = useState('all');
+    const [accessLevelFilter, setAccessLevelFilter] = useState('all');
+    const [projectFilter, setProjectFilter] = useState('all');
+    const [categoryFilter, setCategoryFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('all');
 
     const filteredDocuments = documents.filter((document) => {
         const matchesSearch =
             document.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
             document.user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            document.type.toLowerCase().includes(searchTerm.toLowerCase());
+            document.type.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (document.category && document.category.toLowerCase().includes(searchTerm.toLowerCase()));
 
         const matchesType = typeFilter === 'all' || document.type === typeFilter;
+        const matchesAccessLevel = accessLevelFilter === 'all' || document.access_level === accessLevelFilter;
+        const matchesCategory = categoryFilter === 'all' || (categoryFilter === 'none' && !document.category) || document.category === categoryFilter;
+        const matchesProject =
+            projectFilter === 'all' ||
+            (projectFilter === 'none' && !document.project) ||
+            (document.project && document.project.id.toString() === projectFilter);
 
         const isExpired = document.expiry_date && new Date(document.expiry_date) < new Date();
         const isExpiringSoon =
@@ -70,7 +89,7 @@ export default function DocumentsIndex({ documents, canManageDocuments }: Props)
             matchesStatus = !isExpired && !isExpiringSoon;
         }
 
-        return matchesSearch && matchesType && matchesStatus;
+        return matchesSearch && matchesType && matchesAccessLevel && matchesCategory && matchesProject && matchesStatus;
     });
 
     const handleDownload = (documentId: number) => {
@@ -128,7 +147,6 @@ export default function DocumentsIndex({ documents, canManageDocuments }: Props)
         return colors[type as keyof typeof colors] || 'bg-gray-100 text-gray-800';
     };
 
-    const documentTypes = [...new Set(documents.map((doc) => doc.type))];
     const expiredCount = documents.filter((doc) => {
         return doc.expiry_date && new Date(doc.expiry_date) < new Date();
     }).length;
@@ -218,9 +236,50 @@ export default function DocumentsIndex({ documents, canManageDocuments }: Props)
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">All Types</SelectItem>
-                                        {documentTypes.map((type) => (
-                                            <SelectItem key={type} value={type}>
-                                                {type}
+                                        {Object.entries(documentTypes).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <Select value={accessLevelFilter} onValueChange={setAccessLevelFilter}>
+                                    <SelectTrigger className="w-32">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">All Access</SelectItem>
+                                        {Object.entries(accessLevels).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                                    <SelectTrigger className="w-36">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">All Categories</SelectItem>
+                                        <SelectItem value="none">No Category</SelectItem>
+                                        {Object.entries(categories).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <Select value={projectFilter} onValueChange={setProjectFilter}>
+                                    <SelectTrigger className="w-40">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">All Projects</SelectItem>
+                                        <SelectItem value="none">No Project</SelectItem>
+                                        {projects.map((project) => (
+                                            <SelectItem key={project.id} value={project.id.toString()}>
+                                                {project.name}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -254,6 +313,9 @@ export default function DocumentsIndex({ documents, canManageDocuments }: Props)
                                     <TableHead>Document</TableHead>
                                     <TableHead>Employee</TableHead>
                                     <TableHead>Type</TableHead>
+                                    <TableHead>Category</TableHead>
+                                    <TableHead>Access Level</TableHead>
+                                    <TableHead>Project</TableHead>
                                     <TableHead>Size</TableHead>
                                     <TableHead>Expiry Date</TableHead>
                                     <TableHead>Status</TableHead>
@@ -286,6 +348,23 @@ export default function DocumentsIndex({ documents, canManageDocuments }: Props)
                                             </TableCell>
                                             <TableCell>
                                                 <Badge className={getTypeColor(document.type)}>{document.type}</Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                {document.category ? (
+                                                    <span className="text-sm">{categories[document.category] || document.category}</span>
+                                                ) : (
+                                                    <span className="text-sm text-muted-foreground">No category</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant="outline">{accessLevels[document.access_level] || document.access_level}</Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                {document.project ? (
+                                                    <span className="text-sm font-medium">{document.project.name}</span>
+                                                ) : (
+                                                    <span className="text-sm text-muted-foreground">No project</span>
+                                                )}
                                             </TableCell>
                                             <TableCell>
                                                 <span className="text-sm">{formatFileSize(document.file_size)}</span>

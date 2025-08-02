@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { Head, Link, router } from '@inertiajs/react';
-import { Clock, Eye, Filter, Plus, Search } from 'lucide-react';
+import { Clock, Edit, Eye, Filter, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 
 interface User {
@@ -60,6 +60,44 @@ export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Pr
     const [searchTerm, setSearchTerm] = useState('');
     const [projectFilter, setProjectFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('all');
+    const [dateFilter, setDateFilter] = useState('all');
+
+    // Helper function to get date ranges
+    const getDateRange = (filter: string) => {
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+        switch (filter) {
+            case 'today':
+                return { start: today, end: new Date(today.getTime() + 24 * 60 * 60 * 1000) };
+            case 'thisWeek': {
+                const startOfWeek = new Date(today);
+                startOfWeek.setDate(today.getDate() - today.getDay());
+                const endOfWeek = new Date(startOfWeek);
+                endOfWeek.setDate(startOfWeek.getDate() + 7);
+                return { start: startOfWeek, end: endOfWeek };
+            }
+            case 'lastWeek': {
+                const startOfLastWeek = new Date(today);
+                startOfLastWeek.setDate(today.getDate() - today.getDay() - 7);
+                const endOfLastWeek = new Date(startOfLastWeek);
+                endOfLastWeek.setDate(startOfLastWeek.getDate() + 7);
+                return { start: startOfLastWeek, end: endOfLastWeek };
+            }
+            case 'thisMonth': {
+                const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+                const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                return { start: startOfMonth, end: endOfMonth };
+            }
+            case 'lastMonth': {
+                const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+                return { start: startOfLastMonth, end: endOfLastMonth };
+            }
+            default:
+                return null;
+        }
+    };
 
     const filteredEntries = timeEntries.filter((entry) => {
         const matchesSearch =
@@ -71,7 +109,17 @@ export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Pr
 
         const matchesStatus = statusFilter === 'all' || entry.status === statusFilter;
 
-        return matchesSearch && matchesProject && matchesStatus;
+        // Date filtering
+        let matchesDate = true;
+        if (dateFilter !== 'all') {
+            const dateRange = getDateRange(dateFilter);
+            if (dateRange) {
+                const entryDate = new Date(entry.date);
+                matchesDate = entryDate >= dateRange.start && entryDate < dateRange.end;
+            }
+        }
+
+        return matchesSearch && matchesProject && matchesStatus && matchesDate;
     });
 
     const handleUpdateStatus = (entryId: number, status: string) => {
@@ -168,13 +216,13 @@ export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Pr
 
     return (
         <AppLayout>
-            <Head title="Time Tracking" />
+            <Head title="My Time Tracking" />
 
             <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
                 <div className="flex items-center justify-between">
                     <div>
-                        <h1 className="text-3xl font-bold tracking-tight">Time Tracking</h1>
-                        <p className="text-muted-foreground">Track time spent on projects and tasks</p>
+                        <h1 className="text-3xl font-bold tracking-tight">My Time Tracking</h1>
+                        <p className="text-muted-foreground">Track and manage your personal time entries</p>
                     </div>
                     <div className="flex space-x-2">
                         <Button variant="outline" asChild>
@@ -241,6 +289,19 @@ export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Pr
                             </div>
                             <div className="flex items-center space-x-2">
                                 <Filter className="h-4 w-4" />
+                                <Select value={dateFilter} onValueChange={setDateFilter}>
+                                    <SelectTrigger className="w-32">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">All Dates</SelectItem>
+                                        <SelectItem value="today">Today</SelectItem>
+                                        <SelectItem value="thisWeek">This Week</SelectItem>
+                                        <SelectItem value="lastWeek">Last Week</SelectItem>
+                                        <SelectItem value="thisMonth">This Month</SelectItem>
+                                        <SelectItem value="lastMonth">Last Month</SelectItem>
+                                    </SelectContent>
+                                </Select>
                                 <Select value={projectFilter} onValueChange={setProjectFilter}>
                                     <SelectTrigger className="w-40">
                                         <SelectValue />
@@ -282,7 +343,6 @@ export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Pr
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead>Employee</TableHead>
                                     <TableHead>Date</TableHead>
                                     <TableHead>Project</TableHead>
                                     <TableHead>Description</TableHead>
@@ -295,12 +355,6 @@ export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Pr
                             <TableBody>
                                 {filteredEntries.map((entry) => (
                                     <TableRow key={entry.id}>
-                                        <TableCell>
-                                            <div>
-                                                <div className="font-medium">{entry.user.name}</div>
-                                                <div className="text-sm text-muted-foreground">{entry.user.department || 'No department'}</div>
-                                            </div>
-                                        </TableCell>
                                         <TableCell>
                                             <span className="text-sm">{formatDate(entry.date)}</span>
                                         </TableCell>
@@ -358,6 +412,13 @@ export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Pr
                                                         <Eye className="h-4 w-4" />
                                                     </Link>
                                                 </Button>
+                                                {entry.can_edit && (
+                                                    <Button variant="outline" size="sm" asChild>
+                                                        <Link href={`/hr/time-entries/${entry.id}/edit`}>
+                                                            <Edit className="h-4 w-4" />
+                                                        </Link>
+                                                    </Button>
+                                                )}
                                                 {entry.can_delete && (
                                                     <Button
                                                         variant="outline"
@@ -378,7 +439,7 @@ export default function TimeEntriesIndex({ timeEntries, projects, statuses }: Pr
                         {filteredEntries.length === 0 && (
                             <div className="py-8 text-center">
                                 <p className="text-muted-foreground">
-                                    {searchTerm || projectFilter !== 'all' || statusFilter !== 'all'
+                                    {searchTerm || projectFilter !== 'all' || statusFilter !== 'all' || dateFilter !== 'all'
                                         ? 'No time entries found matching your filters.'
                                         : 'No time entries found.'}
                                 </p>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Project extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuid;
 
     protected $fillable = [
         'name',
@@ -165,7 +166,7 @@ class Project extends Model
      */
     public function scopeForOrganization($query, $organizationId)
     {
-        return $query->where('organization_id', $organizationId);
+        return $query->where('projects.organization_id', $organizationId);
     }
 
     /**
@@ -173,6 +174,6 @@ class Project extends Model
      */
     public function scopeActive($query)
     {
-        return $query->where('status', 'active');
+        return $query->where('projects.status', 'active');
     }
 }

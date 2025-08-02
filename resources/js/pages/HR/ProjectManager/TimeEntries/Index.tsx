@@ -1,13 +1,16 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
-import { Check, Clock, Eye, Search, X } from 'lucide-react';
+import { Clock, Eye, Search } from 'lucide-react';
 import { useState } from 'react';
 
 interface TimeEntry {
@@ -15,7 +18,7 @@ interface TimeEntry {
     date: string;
     hours: number;
     description: string;
-    status: 'pending' | 'approved' | 'rejected';
+    status: 'pending' | 'approved' | 'rejected' | 'stopped' | 'running';
     user: {
         id: number;
         name: string;
@@ -57,11 +60,13 @@ interface Props {
     };
     projects: Project[];
     users: User[];
+    statuses: Record<string, string>;
     filters: {
         search?: string;
         project_id?: string;
         status?: string;
         user_id?: string;
+        date_filter?: string;
     };
 }
 
@@ -71,11 +76,17 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Team Time Entries', href: '/hr/project-manager/time-entries' },
 ];
 
-export default function Index({ timeEntries, projects, users, filters }: Props) {
+export default function Index({ timeEntries, projects, users, statuses, filters }: Props) {
     const [search, setSearch] = useState(filters.search || '');
     const [projectFilter, setProjectFilter] = useState(filters.project_id || 'all');
     const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
     const [userFilter, setUserFilter] = useState(filters.user_id || 'all');
+    const [dateFilter, setDateFilter] = useState(filters.date_filter || 'all');
+
+    // Dialog state for rejection
+    const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+    const [rejectingEntryId, setRejectingEntryId] = useState<number | null>(null);
+    const [rejectionReason, setRejectionReason] = useState('');
 
     const applyFilters = () => {
         router.get(
@@ -85,6 +96,7 @@ export default function Index({ timeEntries, projects, users, filters }: Props) 
                 project_id: projectFilter !== 'all' ? projectFilter : undefined,
                 status: statusFilter !== 'all' ? statusFilter : undefined,
                 user_id: userFilter !== 'all' ? userFilter : undefined,
+                date_filter: dateFilter !== 'all' ? dateFilter : undefined,
             },
             {
                 preserveState: true,
@@ -98,6 +110,7 @@ export default function Index({ timeEntries, projects, users, filters }: Props) 
         setProjectFilter('all');
         setStatusFilter('all');
         setUserFilter('all');
+        setDateFilter('all');
         router.get(
             '/hr/project-manager/time-entries',
             {},
@@ -108,42 +121,72 @@ export default function Index({ timeEntries, projects, users, filters }: Props) 
         );
     };
 
-    const handleApprove = (timeEntryId: number) => {
-        router.post(
-            `/hr/project-manager/time-entries/${timeEntryId}/approve`,
-            {},
-            {
-                preserveScroll: true,
-            },
-        );
-    };
-
-    const handleReject = (timeEntryId: number) => {
-        const reason = prompt('Reason for rejection (optional):');
-        router.post(
-            `/hr/project-manager/time-entries/${timeEntryId}/reject`,
-            {
-                rejection_reason: reason,
-            },
-            {
-                preserveScroll: true,
-            },
-        );
-    };
-
-    const getStatusColor = (status: string) => {
-        switch (status) {
-            case 'approved':
-                return 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400';
-            case 'rejected':
-                return 'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-400';
-            case 'pending':
-                return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400';
-            default:
-                return 'bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-400';
+    const handleStatusUpdate = (entryId: number, status: string) => {
+        if (status === 'rejected') {
+            // Open dialog for rejection reason
+            setRejectingEntryId(entryId);
+            setRejectDialogOpen(true);
+        } else if (status === 'approved') {
+            // Direct approve
+            router.post(
+                `/hr/project-manager/time-entries/${entryId}/approve`,
+                {},
+                {
+                    preserveScroll: true,
+                },
+            );
+        } else {
+            // For other status changes
+            router.patch(
+                `/hr/project-manager/time-entries/${entryId}/status`,
+                { status },
+                {
+                    preserveScroll: true,
+                },
+            );
         }
     };
 
+    const handleRejectConfirm = () => {
+        if (rejectingEntryId) {
+            router.post(
+                `/hr/project-manager/time-entries/${rejectingEntryId}/reject`,
+                {
+                    rejection_reason: rejectionReason,
+                },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        setRejectDialogOpen(false);
+                        setRejectingEntryId(null);
+                        setRejectionReason('');
+                    },
+                },
+            );
+        }
+    };
+
+    const handleRejectCancel = () => {
+        setRejectDialogOpen(false);
+        setRejectingEntryId(null);
+        setRejectionReason('');
+    };
+
+    const getStatusBadgeVariant = (status: string) => {
+        switch (status) {
+            case 'stopped':
+            case 'submitted':
+                return 'secondary';
+            case 'pending':
+                return 'outline';
+            case 'approved':
+                return 'default';
+            case 'rejected':
+                return 'destructive';
+            default:
+                return 'secondary';
+        }
+    };
     const formatDate = (dateString: string) => {
         return new Date(dateString).toLocaleDateString();
     };
@@ -172,6 +215,20 @@ export default function Index({ timeEntries, projects, users, filters }: Props) 
                                 <Input placeholder="Search entries..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8" />
                             </div>
 
+                            <Select value={dateFilter} onValueChange={setDateFilter}>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="All Dates" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">All Dates</SelectItem>
+                                    <SelectItem value="today">Today</SelectItem>
+                                    <SelectItem value="thisWeek">This Week</SelectItem>
+                                    <SelectItem value="lastWeek">Last Week</SelectItem>
+                                    <SelectItem value="thisMonth">This Month</SelectItem>
+                                    <SelectItem value="lastMonth">Last Month</SelectItem>
+                                </SelectContent>
+                            </Select>
+
                             <Select value={projectFilter} onValueChange={setProjectFilter}>
                                 <SelectTrigger>
                                     <SelectValue placeholder="All Projects" />
@@ -192,9 +249,11 @@ export default function Index({ timeEntries, projects, users, filters }: Props) 
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="all">All Statuses</SelectItem>
-                                    <SelectItem value="pending">Pending</SelectItem>
-                                    <SelectItem value="approved">Approved</SelectItem>
-                                    <SelectItem value="rejected">Rejected</SelectItem>
+                                    {Object.entries(statuses).map(([key, label]) => (
+                                        <SelectItem key={key} value={key}>
+                                            {label}
+                                        </SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
 
@@ -228,7 +287,12 @@ export default function Index({ timeEntries, projects, users, filters }: Props) 
                 <Card>
                     <CardHeader>
                         <CardTitle>Time Entries</CardTitle>
-                        <CardDescription>{timeEntries?.meta?.total || 0} total entries found</CardDescription>
+                        <CardDescription>
+                            Showing {timeEntries?.data?.length || 0} {(timeEntries?.data?.length || 0) === 1 ? 'entry' : 'entries'}
+                            {timeEntries?.meta?.total && ` of ${timeEntries?.meta?.total} total`}
+                            {(search || projectFilter !== 'all' || statusFilter !== 'all' || userFilter !== 'all' || dateFilter !== 'all') &&
+                                ' (filtered)'}
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
                         {(timeEntries?.data?.length || 0) === 0 ? (
@@ -263,35 +327,28 @@ export default function Index({ timeEntries, projects, users, filters }: Props) 
                                                 <div className="max-w-xs truncate">{entry.description || '-'}</div>
                                             </TableCell>
                                             <TableCell>
-                                                <Badge className={getStatusColor(entry.status)}>{entry.status}</Badge>
+                                                <div className="flex items-center space-x-1">
+                                                    <Badge variant={getStatusBadgeVariant(entry.status)}>
+                                                        {statuses[entry.status] || entry.status}
+                                                    </Badge>
+                                                    <Select value={entry.status} onValueChange={(value) => handleStatusUpdate(entry.id, value)}>
+                                                        <SelectTrigger className="h-6 w-6 border-none p-0">
+                                                            <span className="sr-only">Change status</span>
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value="approved">Approve</SelectItem>
+                                                            <SelectItem value="rejected">Reject</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                </div>
                                             </TableCell>
                                             <TableCell>
                                                 <div className="flex items-center gap-2">
                                                     <Link href={`/hr/project-manager/time-entries/${entry.id}`}>
-                                                        <Button variant="ghost" size="sm">
+                                                        <Button variant="outline" size="sm">
                                                             <Eye className="h-4 w-4" />
                                                         </Button>
                                                     </Link>
-                                                    {entry.status === 'pending' && (
-                                                        <>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                onClick={() => handleApprove(entry.id)}
-                                                                className="text-green-600 hover:text-green-700"
-                                                            >
-                                                                <Check className="h-4 w-4" />
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                onClick={() => handleReject(entry.id)}
-                                                                className="text-red-600 hover:text-red-700"
-                                                            >
-                                                                <X className="h-4 w-4" />
-                                                            </Button>
-                                                        </>
-                                                    )}
                                                 </div>
                                             </TableCell>
                                         </TableRow>
@@ -302,6 +359,39 @@ export default function Index({ timeEntries, projects, users, filters }: Props) 
                     </CardContent>
                 </Card>
             </div>
+
+            {/* Rejection Dialog */}
+            <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Reject Time Entry</DialogTitle>
+                        <DialogDescription>
+                            Please provide a reason for rejecting this time entry. This will help the employee understand what needs to be corrected.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                        <div>
+                            <Label htmlFor="rejectionReason">Rejection Reason</Label>
+                            <Textarea
+                                id="rejectionReason"
+                                placeholder="Enter the reason for rejection..."
+                                value={rejectionReason}
+                                onChange={(e) => setRejectionReason(e.target.value)}
+                                className="mt-2"
+                                rows={3}
+                            />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={handleRejectCancel}>
+                            Cancel
+                        </Button>
+                        <Button variant="destructive" onClick={handleRejectConfirm}>
+                            Reject Entry
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </AppLayout>
     );
 }

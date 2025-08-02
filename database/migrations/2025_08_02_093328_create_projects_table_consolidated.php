@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('projects', function (Blueprint $table) {
-            $table->id();
+            $table->uuid('id')->primary();
             $table->string('name');
             $table->text('description')->nullable();
             $table->string('status')->default('active'); // active, completed, on_hold, cancelled
@@ -22,8 +22,18 @@ return new class extends Migration
             $table->decimal('budget', 12, 2)->nullable();
             $table->string('client')->nullable();
             $table->string('color', 7)->default('#3B82F6'); // Hex color for visual identification
-            $table->foreignId('organization_id')->constrained()->onDelete('cascade');
-            $table->foreignId('created_by')->constrained('users')->onDelete('cascade');
+
+            // Foreign keys using UUIDs
+            $table->uuid('organization_id');
+            $table->foreign('organization_id')->references('id')->on('organizations')->onDelete('cascade');
+
+            $table->uuid('created_by');
+            $table->foreign('created_by')->references('id')->on('users')->onDelete('cascade');
+
+            // Project manager field
+            $table->uuid('project_manager_id')->nullable();
+            $table->foreign('project_manager_id')->references('id')->on('users')->onDelete('set null');
+
             $table->timestamps();
 
             $table->index(['organization_id', 'status']);

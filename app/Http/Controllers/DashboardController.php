@@ -16,11 +16,7 @@ class DashboardController extends Controller
     {
         $user = Auth::user();
         // Check if user already belongs to an organization
-        Log::info('User accessed dashboard', ['user_id' => $user->id]);
-        Log::info('User role: ' . $user->role);
-        Log::info('User is super admin: ' . ($user->isSuperAdmin() ? 'Yes' : 'No'));
         if ($user->isSuperAdmin()) {
-            Log::info('Super admin accessed dashboard', ['user_id' => $user->id]);
             return redirect()->route('super-admin.dashboard')
                 ->with('error', 'You can only access super admin dashboard.');
         }

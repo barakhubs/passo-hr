@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class TimeEntry extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuid;
 
     protected $fillable = [
         'user_id',
@@ -15,7 +16,6 @@ class TimeEntry extends Model
         'project_id',
         'task_title',
         'description',
-        'project',
         'date',
         'start_time',
         'end_time',
@@ -23,6 +23,9 @@ class TimeEntry extends Model
         'is_billable',
         'hourly_rate',
         'status',
+        'approved_by',
+        'approved_at',
+        'rejection_reason',
     ];
 
     // Status constants
@@ -47,6 +50,7 @@ class TimeEntry extends Model
         'date' => 'date',
         'start_time' => 'datetime',
         'end_time' => 'datetime',
+        'approved_at' => 'datetime',
         'is_billable' => 'boolean',
         'hourly_rate' => 'decimal:2',
     ];
@@ -73,6 +77,14 @@ class TimeEntry extends Model
     public function project()
     {
         return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * Get the user who approved this time entry.
+     */
+    public function approvedBy()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 
     /**

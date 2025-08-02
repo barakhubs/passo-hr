@@ -86,6 +86,7 @@ Route::middleware(['auth', 'verified', 'org_admin'])->group(function () {
         Route::get('time-entries/create', [TimeEntryController::class, 'create'])->name('time-entries.create');
         Route::post('time-entries', [TimeEntryController::class, 'store'])->name('time-entries.store');
         Route::get('time-entries/{timeEntry}', [TimeEntryController::class, 'show'])->name('time-entries.show');
+        Route::get('time-entries/{timeEntry}/edit', [TimeEntryController::class, 'edit'])->name('time-entries.edit');
         Route::patch('time-entries/{timeEntry}', [TimeEntryController::class, 'update'])->name('time-entries.update');
         Route::delete('time-entries/{timeEntry}', [TimeEntryController::class, 'destroy'])->name('time-entries.destroy');
         Route::post('time-entries/start', [TimeEntryController::class, 'start'])->name('time-entries.start');
@@ -120,6 +121,7 @@ Route::middleware(['auth', 'verified', 'org_admin'])->group(function () {
         Route::get('time-entries/{timeEntry}', [\App\Http\Controllers\HR\ProjectManager\TimeEntryController::class, 'show'])->name('time-entries.show');
         Route::post('time-entries/{timeEntry}/approve', [\App\Http\Controllers\HR\ProjectManager\TimeEntryController::class, 'approve'])->name('time-entries.approve');
         Route::post('time-entries/{timeEntry}/reject', [\App\Http\Controllers\HR\ProjectManager\TimeEntryController::class, 'reject'])->name('time-entries.reject');
+        Route::patch('time-entries/{timeEntry}/status', [\App\Http\Controllers\HR\ProjectManager\TimeEntryController::class, 'updateStatus'])->name('time-entries.update-status');
 
         // Leave Requests Management
         Route::get('leave-requests', [\App\Http\Controllers\HR\ProjectManager\LeaveRequestController::class, 'index'])->name('leave-requests.index');

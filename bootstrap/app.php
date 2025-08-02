@@ -32,5 +32,20 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        // Handle PostTooLargeException with user-friendly message
+        $exceptions->render(function (\Illuminate\Http\Exceptions\PostTooLargeException $e, $request) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'The uploaded file is too large.',
+                    'errors' => [
+                        'file' => ['The uploaded file exceeds the maximum allowed size. Please choose a smaller file.']
+                    ]
+                ], 413);
+            }
+
+            $maxSize = ini_get('post_max_size') ?: '10MB';
+            return back()->withErrors([
+                'file' => "The uploaded file is too large. Maximum allowed size is {$maxSize}. Please choose a smaller file."
+            ])->withInput();
+        });
     })->create();

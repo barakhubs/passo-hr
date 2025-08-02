@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -10,7 +11,7 @@ use Laravel\Paddle\Subscription;
 
 class Organization extends Model
 {
-    use HasFactory, Billable;
+    use HasFactory, Billable, HasUuid;
 
     protected $fillable = [
         'name',

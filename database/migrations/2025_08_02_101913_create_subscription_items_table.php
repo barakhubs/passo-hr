@@ -13,14 +13,15 @@ return new class extends Migration
     {
         Schema::create('subscription_items', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('subscription_id');
-            $table->string('stripe_id')->unique();
-            $table->string('stripe_product');
-            $table->string('stripe_price');
-            $table->integer('quantity')->nullable();
+            $table->unsignedBigInteger('subscription_id');
+            $table->foreign('subscription_id')->references('id')->on('subscriptions')->onDelete('cascade');
+            $table->string('paddle_id')->unique();
+            $table->string('paddle_product_id');
+            $table->string('paddle_price_id');
+            $table->integer('quantity');
             $table->timestamps();
 
-            $table->index(['subscription_id', 'stripe_price']);
+            $table->unique(['subscription_id', 'paddle_price_id']);
         });
     }
 

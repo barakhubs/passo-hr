@@ -2,18 +2,22 @@
 
 namespace App\Models;
 
+use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class EmployeeDocument extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUuid;
 
     protected $fillable = [
         'user_id',
         'organization_id',
+        'project_id',
         'name',
         'type',
+        'access_level',
+        'category',
         'file_path',
         'file_name',
         'mime_type',
@@ -43,6 +47,14 @@ class EmployeeDocument extends Model
     public function organization()
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    /**
+     * Get the project this document belongs to (if applicable).
+     */
+    public function project()
+    {
+        return $this->belongsTo(Project::class);
     }
 
     /**
@@ -96,7 +108,40 @@ class EmployeeDocument extends Model
             'resume' => 'Resume/CV',
             'certificate' => 'Certificate',
             'tax_form' => 'Tax Form',
+            'policy' => 'Policy Document',
+            'manual' => 'Manual/Guide',
+            'report' => 'Report',
+            'invoice' => 'Invoice',
+            'receipt' => 'Receipt',
             'other' => 'Other',
+        ];
+    }
+
+    /**
+     * Get available access levels.
+     */
+    public static function getAccessLevels(): array
+    {
+        return [
+            'personal' => 'Personal Document',
+            'project' => 'Project Document',
+            'organization' => 'Organization Document',
+        ];
+    }
+
+    /**
+     * Get available categories.
+     */
+    public static function getCategories(): array
+    {
+        return [
+            'hr' => 'Human Resources',
+            'finance' => 'Finance',
+            'legal' => 'Legal',
+            'technical' => 'Technical',
+            'training' => 'Training',
+            'compliance' => 'Compliance',
+            'general' => 'General',
         ];
     }
 

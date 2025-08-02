@@ -181,11 +181,6 @@ export function AppSidebar() {
     // Determine which HR navigation items to show
     const hrNavItems = isOrgAdmin ? hrAdminNavItems : hrEmployeeNavItems;
 
-    console.log('User role:', userRole);
-    console.log('Is org admin:', isOrgAdmin);
-    console.log('Is project manager:', isProjectManager);
-    console.log('Is super admin:', isSuperAdmin);
-
     return (
         <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader>
